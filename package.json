@@ -113,7 +113,7 @@
     "express": "5.3.0",
     "pyodide": "314.0.8",
     "werift": "0.24.4",
-    "ws": "8.21.3"
+    "ws": "8.23.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
