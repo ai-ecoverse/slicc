@@ -172,7 +172,7 @@ export function buildLeaderConnectSrc(env: { ADOBE_PROXY_ENDPOINT?: string }): s
   try {
     proxyOrigin = new URL(getProxyEndpoint(env)).origin;
   } catch {
-    proxyOrigin = 'https://adobe-llm-proxy.paolo-moz.workers.dev';
+    proxyOrigin = 'https://presto.aem.new';
   }
   return [
     "'self'",

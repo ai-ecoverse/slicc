@@ -46,7 +46,7 @@
     // OAuth provider client IDs (public, safe to commit)
     "GITHUB_CLIENT_ID": "Ov23li6DZA5dPBZIaqFS",
     // Cloud cones environment and IMS
-    "ADOBE_PROXY_ENDPOINT": "https://adobe-llm-proxy.paolo-moz.workers.dev",
+    "ADOBE_PROXY_ENDPOINT": "https://presto.aem.new",
     "IMS_RELAY_URL": "https://www.sliccy.ai/auth/callback",
     "ALLOWED_EMAIL_DOMAIN": "adobe.com",
     "BLOCKED_EMAILS": "",
@@ -147,7 +147,7 @@
         "CLOUDFLARE_TURN_KEY_ID": "6c2201a0453bd6695ecb24a00b2b6ed1",
         "GITHUB_CLIENT_ID": "Ov23liUe1b3b6GDjPGz4",
         // Cloud cones environment and IMS
-        "ADOBE_PROXY_ENDPOINT": "https://adobe-llm-proxy.paolo-moz.workers.dev",
+        "ADOBE_PROXY_ENDPOINT": "https://presto.aem.new",
         "IMS_RELAY_URL": "https://www.sliccy.ai/auth/callback",
         "ALLOWED_EMAIL_DOMAIN": "adobe.com",
         "BLOCKED_EMAILS": "",

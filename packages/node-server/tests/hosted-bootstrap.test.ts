@@ -100,7 +100,7 @@ describe('GET /api/hosted-bootstrap', () => {
       ADOBE_IMS_TOKEN: {
         name: 'ADOBE_IMS_TOKEN',
         value: 'eyJ-fake-bearer',
-        domains: ['adobe-llm-proxy.paolo-moz.workers.dev'],
+        domains: ['presto.aem.new'],
       },
     });
     const res = await getEndpoint(store, '127.0.0.1');

@@ -11,7 +11,7 @@ import {
  * shared-layer module (rather than the `cloud-sessions-do` route) so the bundle
  * builder does not import up the stack; the route imports it back down.
  */
-export const ADOBE_TOKEN_DOMAINS = 'adobe-llm-proxy.paolo-moz.workers.dev';
+export const ADOBE_TOKEN_DOMAINS = 'presto.aem.new';
 
 const AUTH_OPTIONAL_PROVIDERS = new Set<string>(['local']);
 

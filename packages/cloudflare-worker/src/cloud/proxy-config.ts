@@ -3,7 +3,7 @@
 // and the popup-construction code all read from this so the cone's reused
 // bearer matches the proxy's expectations.
 
-const DEFAULT_PROXY = 'https://adobe-llm-proxy.paolo-moz.workers.dev';
+const DEFAULT_PROXY = 'https://presto.aem.new';
 const TTL_MS = 5 * 60 * 1000;
 
 export interface ProxyModel {

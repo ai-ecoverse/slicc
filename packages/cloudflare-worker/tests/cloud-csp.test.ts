@@ -79,7 +79,7 @@ describe('CSP on /cloud responses', () => {
       .find((d) => d.startsWith('connect-src '));
     expect(connectSrc).toBeTruthy();
     // Adobe LLM proxy (default origin) must be reachable.
-    expect(connectSrc).toContain('https://adobe-llm-proxy.paolo-moz.workers.dev');
+    expect(connectSrc).toContain('https://presto.aem.new');
     // Both IMS hosts (prod + stg1).
     expect(connectSrc).toContain('https://ims-na1.adobelogin.com');
     expect(connectSrc).toContain('https://ims-na1-stg1.adobelogin.com');
@@ -114,7 +114,7 @@ describe('CSP on /cloud responses', () => {
 
   it('buildLeaderConnectSrc falls back to default proxy when env unset', () => {
     const directive = buildLeaderConnectSrc({});
-    expect(directive).toContain('https://adobe-llm-proxy.paolo-moz.workers.dev');
+    expect(directive).toContain('https://presto.aem.new');
     expect(directive.split(/\s+/).filter(Boolean)).not.toContain('*');
   });
 });
