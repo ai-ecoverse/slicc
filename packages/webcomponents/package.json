@@ -98,8 +98,8 @@
     "lucide": "1.78.0"
   },
   "devDependencies": {
-    "@storybook/web-components-vite": "10.6.7",
+    "@storybook/web-components-vite": "10.6.8",
     "lit": "3.3.3",
-    "storybook": "10.6.7"
+    "storybook": "10.6.8"
   }
 }
