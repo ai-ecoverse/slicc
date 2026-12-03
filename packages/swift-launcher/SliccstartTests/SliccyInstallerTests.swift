@@ -12,6 +12,8 @@ final class SliccyInstallerTests: XCTestCase {
     private var metadata: [String: String] = [:]
     private var failureCommand: String?
     private var raceDestination = false
+    /// What the mounted image's `Contents/MacOS/Sliccy` starts with.
+    private var machOHeader = MachOFixture.thinArm64
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("sliccy-install-test-\(UUID().uuidString)")
@@ -20,6 +22,7 @@ final class SliccyInstallerTests: XCTestCase {
         downloads = []
         failureCommand = nil
         raceDestination = false
+        machOHeader = MachOFixture.thinArm64
         metadata = [
             "CFBundleIdentifier": "ai.sliccy.mac", "CFBundleShortVersionString": SliccyRelease.version,
             "CFBundleExecutable": "Sliccy", "LSMinimumSystemVersion": "26.0",
@@ -46,7 +49,7 @@ final class SliccyInstallerTests: XCTestCase {
                 try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
                 try PropertyListSerialization.data(fromPropertyList: metadata, format: .xml, options: 0)
                     .write(to: app.appendingPathComponent("Contents/Info.plist"))
-                try Data().write(to: app.appendingPathComponent("Contents/MacOS/Sliccy"))
+                try machOHeader.write(to: app.appendingPathComponent("Contents/MacOS/Sliccy"))
                 // Contents of a mounted quarantined image inherit quarantine.
                 for path in [app.path, app.appendingPathComponent("Contents/MacOS/Sliccy").path] {
                     let value = "0083;00000000;Sliccstart;"
@@ -95,7 +98,7 @@ final class SliccyInstallerTests: XCTestCase {
             XCTAssertTrue(args.contains("--deep"))
         }
         XCTAssertEqual(commands.filter { $0.0 == "/usr/sbin/spctl" }.count, 2)
-        XCTAssertEqual(commands.filter { $0.0 == "/usr/bin/lipo" }.count, 2)
+        XCTAssertFalse(commands.contains { $0.0 == "/usr/bin/lipo" }, "lipo is a developer-tools shim")
         XCTAssertEqual(commands.last?.1.first, "detach")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["Applications"])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["Sliccy.app"])
@@ -206,8 +209,23 @@ final class SliccyInstallerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
     }
 
-    func testSignatureArchitectureAndGatekeeperFailuresNeverPublish() async throws {
-        for failing in ["/usr/bin/codesign", "/usr/bin/lipo", "/usr/sbin/spctl"] {
+    func testAnAppWithoutAnArm64ExecutableNeverPublishes() async throws {
+        for header in [MachOFixture.thinIntel64, MachOFixture.fat([MachOFixture.cpuIntel64]), Data()] {
+            machOHeader = header
+            commands = []
+            do {
+                _ = try await installer().install()
+                XCTFail("accepted an executable without arm64")
+            } catch {
+                XCTAssertEqual(error.localizedDescription, SliccyInstallError.invalidBundle.localizedDescription)
+            }
+            XCTAssertEqual(commands.last?.1.first, "detach")
+            try assertClean()
+        }
+    }
+
+    func testSignatureAndGatekeeperFailuresNeverPublish() async throws {
+        for failing in ["/usr/bin/codesign", "/usr/sbin/spctl"] {
             failureCommand = failing
             commands = []
             do {

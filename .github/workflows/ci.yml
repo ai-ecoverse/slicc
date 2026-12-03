@@ -2074,6 +2074,10 @@ jobs:
           # runner IP and routinely exhausted on `macos-latest`) up to the
           # 5,000/hr authenticated limit.
           GH_TOKEN: ${{ github.token }}
+          # PinnedSliccyReleaseTests downloads the pinned Sliccy DMG and runs
+          # the real installer on it (hash, signature, Gatekeeper, arm64), so
+          # the pin is proven installable before merge.
+          SLICCSTART_VERIFY_PINNED_SLICCY: '1'
         run: |
           ./packages/dev-tools/tools/swift-coverage-check.sh \
             packages/swift-launcher SliccstartPackageTests

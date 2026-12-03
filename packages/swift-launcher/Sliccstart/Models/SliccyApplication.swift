@@ -38,7 +38,11 @@ enum SliccyApplicationValidator {
             host.compare(metadata.LSMinimumSystemVersion, options: .numeric) != .orderedAscending
         else { throw SliccyInstallError.invalidBundle }
         try await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", "--all-architectures", "-R", SliccyRelease.signingRequirement, url.path])
-        try await run("/usr/bin/lipo", ["-verify_arch", "arm64", url.appendingPathComponent("Contents/MacOS/Sliccy").path])
+        // Read natively: `/usr/bin/lipo` is a developer-tools shim that fails
+        // on a Mac without the Command Line Tools (see `MachOArchitecture`).
+        guard try MachOArchitecture.containsArm64(at: url.appendingPathComponent("Contents/MacOS/Sliccy")) else {
+            throw SliccyInstallError.invalidBundle
+        }
         try await run("/usr/sbin/spctl", ["--assess", "--type", "execute", url.path])
         return SliccyApplication(url: url, version: metadata.CFBundleShortVersionString)
     }
