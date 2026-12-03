@@ -2,10 +2,10 @@
 // Gate the native macOS (Sliccstart DMG + update ZIP) and iOS (TestFlight)
 // packaging steps of the semantic-release prepareCmd — and the production
 // worker/UI deploy decision of the publishCmd (`--gate=worker`) — plus the
-// `@ai-ecoverse/biome-jsh` npm release (`--gate=biome-jsh-version` in prepare,
-// `--gate=biome-jsh` in publish) and the `@ai-ecoverse/cherry` npm release
-// (`--gate=cherry-version` / `--gate=cherry`) — on whether their relevant source changed since
-// the previous release tag. The always-run build/package steps stay in
+// `@ai-ecoverse/cherry` npm release (`--gate=cherry-version` in prepare,
+// `--gate=cherry` in publish) — on whether their relevant source changed since
+// the previous release tag. (`@ai-ecoverse/biome-jsh` used to be gated here
+// too; it moved to ai-ecoverse/slicc-jsh, which publishes it now.) The always-run build/package steps stay in
 // .releaserc.json; only gated steps are decided here.
 //
 // The pure decision helpers (no IO) are unit-tested by the `dev-tools` vitest
@@ -80,18 +80,6 @@ export const WORKER_PATH_PREFIXES = [
   'package-lock.json',
 ];
 
-// APPROVED relevant path set for the standalone `@ai-ecoverse/biome-jsh` npm
-// package. It ships only its own directory (see its package.json `files`) and
-// resolves the Biome binary at runtime, so it has no other build inputs — a
-// SLICC release that touches nothing here would publish a byte-identical tarball
-// under a new version number.
-export const BIOME_JSH_PATH_PREFIXES = ['packages/dev-tools/biome-jsh/'];
-
-// Files inside the package that never reach the tarball (the `files` array ships
-// only biome-jsh.mjs, lib.mjs, jsh-biome-source.mjs and README.md), so a change
-// confined to them would publish a byte-identical tarball.
-export const BIOME_JSH_IGNORED_PATTERN = /\.test\.mjs$/;
-
 // APPROVED relevant path set for the `@ai-ecoverse/cherry` npm package (the
 // embedded-follower host SDK). It is an npm workspace, but its tarball holds only
 // its own `dist/` (tsc + the preview-bridge IIFE), README.md and package.json, and
@@ -116,17 +104,11 @@ export const IOS_SCRIPT_CMD =
 // applied to the script invocation (not the preceding `chmod`) by the caller —
 // `VAR=v chmod && script` would scope VAR to `chmod` only.
 export const SLICC_CLI_SCRIPT = 'packages/slicc-cli/sign-and-package.sh';
-// biome-jsh is published from its own directory (it is not an npm workspace of
-// the root package). `--provenance` / `--access public` mirror the settings the
-// former second @semantic-release/npm target used. npm-publish-retry.mjs rides
-// out transient sigstore / registry network failures (#3719).
-export const BIOME_JSH_PUBLISH_CMD =
-  'node packages/dev-tools/tools/npm-publish-retry.mjs packages/dev-tools/biome-jsh --provenance --access public';
-
 // Cherry is published from its workspace directory. The `./` matters: npm reads
 // a bare `packages/cherry` as GitHub `owner/repo` shorthand (v6.250.0 failed on
-// `git ls-remote ssh://git@github.com/packages/cherry.git`). `--provenance` /
-// `--access public` match biome-jsh. npm trusted publishing (OIDC) authorizes
+// `git ls-remote ssh://git@github.com/packages/cherry.git`). npm-publish-retry.mjs
+// rides out transient sigstore / registry network failures (#3719), and
+// `--provenance` / `--access public` match the sliccy publish. npm trusted publishing (OIDC) authorizes
 // the `release` job of .github/workflows/release.yml — keep that pairing in
 // sync with the npm package settings if the publish ever moves.
 export const CHERRY_PUBLISH_CMD =
@@ -190,24 +172,10 @@ export function decideWorkerGating({ lastTag, changedFiles = [] } = {}) {
   };
 }
 
-// Core gating decision for the @ai-ecoverse/biome-jsh npm release. The same
-// decision drives both phases — the prepare-phase version bump and the
+// Core gating decision for the @ai-ecoverse/cherry npm release. The same
+// decision drives both phases — the prepare-phase version stamp and the
 // publish-phase `npm publish` — so a published version always matches the
 // version committed back by @semantic-release/git.
-export function decideBiomeJshGating({ lastTag, changedFiles = [] } = {}) {
-  if (isFirstRelease(lastTag)) {
-    return { biomeJsh: true, firstRelease: true };
-  }
-  return {
-    biomeJsh: changedFiles
-      .filter((f) => !BIOME_JSH_IGNORED_PATTERN.test(f))
-      .some((f) => matchesAnyPrefix(f, BIOME_JSH_PATH_PREFIXES)),
-    firstRelease: false,
-  };
-}
-
-// Core gating decision for the @ai-ecoverse/cherry npm release. Like biome-jsh,
-// one decision drives both the prepare-phase version stamp and the publish.
 export function decideCherryGating({ lastTag, changedFiles = [] } = {}) {
   if (isFirstRelease(lastTag)) {
     return { cherry: true, firstRelease: true };
@@ -299,30 +267,13 @@ function writeKnownGoodPointer(version, targetPath = KNOWN_GOOD_MACOS_PATH) {
   return pointer;
 }
 
-// Repo path of the biome-jsh package manifest, resolved relative to this script
-// so it works from any cwd.
-export const BIOME_JSH_PKG_JSON_PATH = fileURLToPath(
-  new URL('../biome-jsh/package.json', import.meta.url)
-);
-
-// Pure helper (no IO): the biome-jsh manifest with `version` set to the release
+// Pure helper (no IO): a package manifest with `version` set to the release
 // version. Trims a leading `v` (git-tag style). Throws on empty so the caller
 // must decide whether to skip.
-export function buildBiomeJshManifest(manifest, version) {
+export function buildVersionedManifest(manifest, version) {
   const v = (typeof version === 'string' ? version : '').trim().replace(/^v/, '');
-  if (!v) throw new Error('buildBiomeJshManifest: a non-empty version is required');
+  if (!v) throw new Error('buildVersionedManifest: a non-empty version is required');
   return { ...manifest, version: v };
-}
-
-// Small IO wrapper: stamp the release version into the biome-jsh manifest,
-// preserving the checked-in 2-space + trailing-newline format. The re-serialize
-// is intentionally opinionated — any other formatting in the manifest gets
-// canonicalized to that shape (matching root package.json / `npm init`).
-function writeBiomeJshVersion(version, targetPath = BIOME_JSH_PKG_JSON_PATH) {
-  const current = JSON.parse(readFileSync(targetPath, 'utf8'));
-  const manifest = buildBiomeJshManifest(current, version);
-  writeFileSync(targetPath, `${JSON.stringify(manifest, null, 2)}\n`);
-  return manifest;
 }
 
 // Repo paths of the cherry workspace manifest and the root lockfile. Cherry is a
@@ -350,44 +301,40 @@ export function buildCherryLockfile(lockfile, version) {
 }
 
 // Small IO wrapper: stamp the release version into the cherry manifest and its
-// lockfile entry (both committed by @semantic-release/git).
+// lockfile entry (both committed by @semantic-release/git), preserving the
+// checked-in 2-space + trailing-newline format.
 function writeCherryVersion(
   version,
   pkgPath = CHERRY_PKG_JSON_PATH,
   lockPath = ROOT_LOCKFILE_PATH
 ) {
-  // buildBiomeJshManifest is a generic "stamp version" helper despite its name.
-  const manifest = buildBiomeJshManifest(JSON.parse(readFileSync(pkgPath, 'utf8')), version);
+  const manifest = buildVersionedManifest(JSON.parse(readFileSync(pkgPath, 'utf8')), version);
   writeFileSync(pkgPath, `${JSON.stringify(manifest, null, 2)}\n`);
   const lockfile = buildCherryLockfile(JSON.parse(readFileSync(lockPath, 'utf8')), version);
   writeFileSync(lockPath, `${JSON.stringify(lockfile, null, 2)}\n`);
   return manifest;
 }
 
-const HELP = `release-native — gate native packaging, worker deploy, and the biome-jsh / cherry npm releases on source changes
+const HELP = `release-native — gate native packaging, worker deploy, and the cherry npm release on source changes
 
 Usage:
-  node packages/dev-tools/tools/release-native.mjs --last=<tag> [--gate=worker|biome-jsh|biome-jsh-version|cherry|cherry-version] [--dry-run]
+  node packages/dev-tools/tools/release-native.mjs --last=<tag> [--gate=worker|cherry|cherry-version] [--dry-run]
 
 Options:
   --last=<tag>   Previous release git tag. Empty => first release => run ALL gated steps.
                  In .releaserc.json use --last='\${lastRelease.gitTag}'.
   --next=<ver>   Next release version. When the macOS gate is open and its packaging
                  step succeeds (non-dry-run), record it in the committed known-good
-                 macOS pointer. Also the version stamped into the biome-jsh manifest by
-                 --gate=biome-jsh-version. Empty => skip the pointer update / version
+                 macOS pointer. Also the version stamped into the cherry manifest by
+                 --gate=cherry-version. Empty => skip the pointer update / version
                  stamp (never fails the release).
                  In .releaserc.json use --next='\${nextRelease.version}'.
   --gate=worker  Print "deploy" when the production worker/UI should deploy, otherwise
                  print "skip". This decision mode never runs the deploy itself.
-  --gate=biome-jsh-version
-                 Prepare phase: stamp --next into packages/dev-tools/biome-jsh/package.json
-                 (committed by @semantic-release/git) only when the biome-jsh gate is open.
-  --gate=biome-jsh
-                 Publish phase: run \`${BIOME_JSH_PUBLISH_CMD}\` only when the gate is open.
   --gate=cherry-version
                  Prepare phase: stamp --next into packages/cherry/package.json and its
-                 package-lock.json entry only when the cherry gate is open.
+                 package-lock.json entry (committed by @semantic-release/git) only when
+                 the cherry gate is open.
   --gate=cherry  Publish phase: run \`${CHERRY_PUBLISH_CMD}\` only when the gate is open.
   --classify-deploy-log=<path>
                  Read a captured \`wrangler deploy\` log and print "routes-only" when the
@@ -405,11 +352,11 @@ Behavior:
     binaries only if ${SLICC_CLI_PATH_PREFIXES.join(', ')} changed.
   - --gate=worker: use the same resolved diff ref and print deploy only if one of
     ${WORKER_PATH_PREFIXES.join(', ')} changed.
-  - --gate=biome-jsh[-version]: use the same resolved diff ref and bump / publish
-    @ai-ecoverse/biome-jsh only if ${BIOME_JSH_PATH_PREFIXES.join(', ')} changed, so the
-    package is not republished unchanged on every SLICC release.
-  - --gate=cherry[-version]: same, for @ai-ecoverse/cherry and
-    ${CHERRY_PATH_PREFIXES.join(', ')} (tests/, examples/, CLAUDE.md, AGENTS.md ignored).
+  - --gate=cherry[-version]: use the same resolved diff ref and bump / publish
+    @ai-ecoverse/cherry only if ${CHERRY_PATH_PREFIXES.join(', ')} changed (tests/,
+    examples/, CLAUDE.md, AGENTS.md ignored), so the package is not republished
+    unchanged on every SLICC release.
+  - Any other --gate value exits 2 before touching git or running a script.
   - A failing packaging / publish script fails the release (fail-fast preserved).`;
 
 export function getChangedFiles(lastTag) {
@@ -548,18 +495,11 @@ function runNativeGate(args, changedFiles) {
   }
 }
 
-// Standalone npm package gates (biome-jsh, cherry). Two phases share one
+// Standalone npm package gates (cherry). Two phases share one
 // decision: `--gate=<pkg>-version` stamps the release version into the manifest
 // during prepare (so @semantic-release/git commits it), `--gate=<pkg>` publishes
 // during publish. A closed gate leaves the manifest at the last published version.
 const NPM_PACKAGE_GATES = {
-  'biome-jsh': {
-    name: '@ai-ecoverse/biome-jsh',
-    paths: 'packages/dev-tools/biome-jsh',
-    isOpen: (lastTag, changedFiles) => decideBiomeJshGating({ lastTag, changedFiles }).biomeJsh,
-    publishCmd: BIOME_JSH_PUBLISH_CMD,
-    stamp: (version) => writeBiomeJshVersion(version),
-  },
   cherry: {
     name: '@ai-ecoverse/cherry',
     paths: 'packages/cherry',
@@ -616,6 +556,17 @@ export function main(argv = process.argv.slice(2)) {
     return 0;
   }
 
+  // An unknown --gate fails fast instead of falling through to the native
+  // packaging path (macOS DMG, TestFlight, signed CLI) — e.g. a stale
+  // `--gate=biome-jsh` left in .releaserc.json after biome-jsh moved out.
+  const packageGate = resolveNpmPackageGate(args.gate);
+  if (args.gate && args.gate !== 'worker' && !packageGate) {
+    console.error(
+      `[release-native] unknown --gate=${args.gate} (expected worker, cherry or cherry-version)`
+    );
+    return 2;
+  }
+
   const changedFiles = isFirstRelease(args.last) ? [] : getChangedFiles(args.last);
 
   if (args.gate === 'worker') {
@@ -624,7 +575,6 @@ export function main(argv = process.argv.slice(2)) {
     return 0;
   }
 
-  const packageGate = resolveNpmPackageGate(args.gate);
   if (packageGate) {
     runNpmPackageGate(args, changedFiles, packageGate);
     return 0;

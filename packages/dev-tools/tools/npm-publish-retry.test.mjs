@@ -15,7 +15,7 @@ import {
   run,
   verifyPublishAuth,
 } from './npm-publish-retry.mjs';
-import { BIOME_JSH_PUBLISH_CMD, CHERRY_PUBLISH_CMD } from './release-native.mjs';
+import { CHERRY_PUBLISH_CMD } from './release-native.mjs';
 
 // Verbatim tail of release run 36819333681 (#3719).
 const FULCIO_DNS = `
@@ -83,9 +83,9 @@ describe('localPublishArgs', () => {
       '--access',
       'public',
     ]);
-    expect(localPublishArgs(['--provenance', 'packages/dev-tools/biome-jsh'])).toEqual([
+    expect(localPublishArgs(['--provenance', 'packages/dev-tools/example'])).toEqual([
       '--provenance',
-      './packages/dev-tools/biome-jsh',
+      './packages/dev-tools/example',
     ]);
   });
 
@@ -415,7 +415,7 @@ describe('publishWithRetry', () => {
     const nested = mkdtempSync(join(dir, 'nested-'));
     writeFileSync(
       join(nested, 'package.json'),
-      JSON.stringify({ name: '@ai-ecoverse/biome-jsh', version: '1.2.3' })
+      JSON.stringify({ name: '@ai-ecoverse/cherry', version: '1.2.3' })
     );
     const { spawn, calls } = scriptedNpm([[1, PUBLISH_CONFLICT]], {
       dist: { integrity: INTEGRITY },
@@ -426,7 +426,7 @@ describe('publishWithRetry', () => {
       spawn,
     });
     expect(result.alreadyPublished).toBe(true);
-    expect(calls[1]).toEqual(['view', '@ai-ecoverse/biome-jsh@1.2.3', 'dist', '--json']);
+    expect(calls[1]).toEqual(['view', '@ai-ecoverse/cherry@1.2.3', 'dist', '--json']);
   });
 });
 
@@ -496,7 +496,6 @@ describe('release config wiring', () => {
     const exec = plugin('@semantic-release/exec');
     expect(exec.publishCmd).not.toMatch(/--tag[ =]latest\b/);
     expect(exec.publishCmd.match(/--tag[ =]\S+/g)).toEqual(['--tag six']);
-    expect(BIOME_JSH_PUBLISH_CMD).not.toContain('--tag');
     expect(CHERRY_PUBLISH_CMD).not.toContain('--tag');
   });
 
@@ -533,14 +532,17 @@ describe('release config wiring', () => {
     }
   });
 
-  it('publishes biome-jsh through the retry wrapper', () => {
-    expect(BIOME_JSH_PUBLISH_CMD).toMatch(
-      /^node packages\/dev-tools\/tools\/npm-publish-retry\.mjs packages\/dev-tools\/biome-jsh /
+  it('no longer stamps, publishes or commits @ai-ecoverse/biome-jsh (ai-ecoverse/slicc-jsh does)', () => {
+    const exec = plugin('@semantic-release/exec');
+    expect(exec.prepareCmd).not.toContain('biome-jsh');
+    expect(exec.publishCmd).not.toContain('biome-jsh');
+    expect(plugin('@semantic-release/git').assets).not.toContain(
+      'packages/dev-tools/biome-jsh/package.json'
     );
   });
 
   it('keeps the trusted-publishing job: release.yml `release` with id-token: write', () => {
-    // npm trusted publishing for sliccy, biome-jsh and cherry is bound to this
+    // npm trusted publishing for sliccy and cherry is bound to this
     // workflow file + job name; renaming either breaks every publish.
     const workflow = readFileSync(
       new URL('../../../.github/workflows/release.yml', import.meta.url),

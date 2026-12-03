@@ -15,13 +15,11 @@ vi.mock('node:child_process', async (importActual) => {
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import {
-  BIOME_JSH_PATH_PREFIXES,
-  buildBiomeJshManifest,
   buildCherryLockfile,
   buildKnownGoodPointer,
+  buildVersionedManifest,
   CHERRY_PATH_PREFIXES,
   CHERRY_PUBLISH_CMD,
-  decideBiomeJshGating,
   decideCherryGating,
   decideGating,
   decideSliccCliGating,
@@ -396,71 +394,6 @@ describe('decideWorkerGating', () => {
   });
 });
 
-describe('decideBiomeJshGating', () => {
-  it('publishes on first release with an empty last tag', () => {
-    expect(decideBiomeJshGating({ lastTag: '', changedFiles: [] })).toEqual({
-      biomeJsh: true,
-      firstRelease: true,
-    });
-  });
-
-  it('publishes for a change inside the package', () => {
-    expect(BIOME_JSH_PATH_PREFIXES).toContain('packages/dev-tools/biome-jsh/');
-    expect(
-      decideBiomeJshGating({
-        lastTag: 'v5.91.1',
-        changedFiles: ['packages/dev-tools/biome-jsh/lib.mjs'],
-      })
-    ).toEqual({ biomeJsh: true, firstRelease: false });
-  });
-
-  it('skips a SLICC release that touched nothing in the package', () => {
-    expect(
-      decideBiomeJshGating({
-        lastTag: 'v5.91.1',
-        changedFiles: [
-          'packages/webapp/src/main.ts',
-          'packages/dev-tools/tools/release-native.mjs',
-          'docs/development.md',
-        ],
-      })
-    ).toEqual({ biomeJsh: false, firstRelease: false });
-  });
-
-  it('skips a test-only change inside the package (not in the tarball)', () => {
-    expect(
-      decideBiomeJshGating({
-        lastTag: 'v5.91.1',
-        changedFiles: [
-          'packages/dev-tools/biome-jsh/lib.test.mjs',
-          'packages/dev-tools/biome-jsh/biome-jsh.test.mjs',
-        ],
-      })
-    ).toEqual({ biomeJsh: false, firstRelease: false });
-  });
-
-  it('publishes when a shipped file changes alongside its test', () => {
-    expect(
-      decideBiomeJshGating({
-        lastTag: 'v5.91.1',
-        changedFiles: [
-          'packages/dev-tools/biome-jsh/lib.test.mjs',
-          'packages/dev-tools/biome-jsh/lib.mjs',
-        ],
-      })
-    ).toEqual({ biomeJsh: true, firstRelease: false });
-  });
-
-  it('publishes for a README change (README.md ships in the tarball)', () => {
-    expect(
-      decideBiomeJshGating({
-        lastTag: 'v5.91.1',
-        changedFiles: ['packages/dev-tools/biome-jsh/README.md'],
-      })
-    ).toEqual({ biomeJsh: true, firstRelease: false });
-  });
-});
-
 describe('decideCherryGating', () => {
   it('publishes on first release with an empty last tag', () => {
     expect(decideCherryGating({ lastTag: '', changedFiles: [] })).toEqual({
@@ -536,26 +469,26 @@ describe('buildCherryLockfile', () => {
   });
 });
 
-describe('buildBiomeJshManifest', () => {
-  const manifest = { name: '@ai-ecoverse/biome-jsh', version: '5.85.2', main: './lib.mjs' };
+describe('buildVersionedManifest', () => {
+  const manifest = { name: '@ai-ecoverse/cherry', version: '6.260.21', main: './dist/index.js' };
 
   it('sets the version and preserves the other fields and their order', () => {
-    expect(buildBiomeJshManifest(manifest, '5.92.0')).toEqual({
-      name: '@ai-ecoverse/biome-jsh',
-      version: '5.92.0',
-      main: './lib.mjs',
+    expect(buildVersionedManifest(manifest, '6.261.0')).toEqual({
+      name: '@ai-ecoverse/cherry',
+      version: '6.261.0',
+      main: './dist/index.js',
     });
-    expect(Object.keys(buildBiomeJshManifest(manifest, '5.92.0'))).toEqual(Object.keys(manifest));
+    expect(Object.keys(buildVersionedManifest(manifest, '6.261.0'))).toEqual(Object.keys(manifest));
   });
 
   it('trims a leading v (git-tag style) and surrounding whitespace', () => {
-    expect(buildBiomeJshManifest(manifest, ' v5.92.0 ').version).toBe('5.92.0');
+    expect(buildVersionedManifest(manifest, ' v6.261.0 ').version).toBe('6.261.0');
   });
 
   it('throws on empty / whitespace / non-string input', () => {
-    expect(() => buildBiomeJshManifest(manifest, '')).toThrow();
-    expect(() => buildBiomeJshManifest(manifest, '   ')).toThrow();
-    expect(() => buildBiomeJshManifest(manifest, undefined)).toThrow();
+    expect(() => buildVersionedManifest(manifest, '')).toThrow();
+    expect(() => buildVersionedManifest(manifest, '   ')).toThrow();
+    expect(() => buildVersionedManifest(manifest, undefined)).toThrow();
   });
 });
 
@@ -701,46 +634,45 @@ describe('main native gate — dry-run', () => {
   });
 });
 
-describe('main biome-jsh gate', () => {
-  it('does not stamp the manifest when nothing in the package changed', () => {
-    // execFileSync is mocked, so getChangedFiles resolves to an empty file list
-    // => the gate is closed and the version stamp must be skipped.
-    writeFileSync.mockClear();
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    try {
-      expect(main(['--gate=biome-jsh-version', '--last=v5.91.1', '--next=5.92.0'])).toBe(0);
-    } finally {
-      logSpy.mockRestore();
-    }
-    expect(writeFileSync).not.toHaveBeenCalled();
-  });
-
-  it('does not stamp the manifest on a dry-run with the gate open', () => {
-    writeFileSync.mockClear();
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    try {
-      expect(main(['--gate=biome-jsh-version', '--last=', '--next=5.92.0', '--dry-run'])).toBe(0);
-    } finally {
-      logSpy.mockRestore();
-    }
-    expect(writeFileSync).not.toHaveBeenCalled();
-  });
-});
-
 describe('resolveNpmPackageGate', () => {
   it.each([
-    ['biome-jsh', 'biome-jsh', true],
-    ['biome-jsh-version', 'biome-jsh', false],
     ['cherry', 'cherry', true],
     ['cherry-version', 'cherry', false],
   ])('maps --gate=%s to the %s package (publish phase: %s)', (gate, key, publishPhase) => {
     expect(resolveNpmPackageGate(gate)).toMatchObject({ key, publishPhase });
   });
 
-  it.each(['', 'worker', 'constructor', 'toString-version', undefined])(
-    'returns null for non-package gate %s',
+  it.each([
+    '',
+    'worker',
+    'biome-jsh',
+    'biome-jsh-version',
+    'constructor',
+    'toString-version',
+    undefined,
+  ])('returns null for non-package gate %s', (gate) => {
+    expect(resolveNpmPackageGate(gate)).toBeNull();
+  });
+});
+
+describe('main unknown gate', () => {
+  it.each(['biome-jsh', 'biome-jsh-version', 'workers', 'cherry-ver'])(
+    'exits 2 for --gate=%s without diffing or running the native packaging',
     (gate) => {
-      expect(resolveNpmPackageGate(gate)).toBeNull();
+      execFileSync.mockClear();
+      writeFileSync.mockClear();
+      const errors = [];
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation((m) => errors.push(String(m)));
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        expect(main([`--gate=${gate}`, '--last=v6.260.44', '--next=6.261.0'])).toBe(2);
+      } finally {
+        errorSpy.mockRestore();
+        logSpy.mockRestore();
+      }
+      expect(execFileSync).not.toHaveBeenCalled();
+      expect(writeFileSync).not.toHaveBeenCalled();
+      expect(errors.join('\n')).toContain(`unknown --gate=${gate}`);
     }
   );
 });
