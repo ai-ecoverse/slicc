@@ -655,6 +655,28 @@ describe('resolveNpmPackageGate', () => {
   });
 });
 
+describe('main unknown gate', () => {
+  it.each(['biome-jsh', 'biome-jsh-version', 'workers', 'cherry-ver'])(
+    'exits 2 for --gate=%s without diffing or running the native packaging',
+    (gate) => {
+      execFileSync.mockClear();
+      writeFileSync.mockClear();
+      const errors = [];
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation((m) => errors.push(String(m)));
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        expect(main([`--gate=${gate}`, '--last=v6.260.44', '--next=6.261.0'])).toBe(2);
+      } finally {
+        errorSpy.mockRestore();
+        logSpy.mockRestore();
+      }
+      expect(execFileSync).not.toHaveBeenCalled();
+      expect(writeFileSync).not.toHaveBeenCalled();
+      expect(errors.join('\n')).toContain(`unknown --gate=${gate}`);
+    }
+  );
+});
+
 describe('main cherry gate', () => {
   it('does not stamp when nothing in the package changed', () => {
     writeFileSync.mockClear();

@@ -356,6 +356,7 @@ Behavior:
     @ai-ecoverse/cherry only if ${CHERRY_PATH_PREFIXES.join(', ')} changed (tests/,
     examples/, CLAUDE.md, AGENTS.md ignored), so the package is not republished
     unchanged on every SLICC release.
+  - Any other --gate value exits 2 before touching git or running a script.
   - A failing packaging / publish script fails the release (fail-fast preserved).`;
 
 export function getChangedFiles(lastTag) {
@@ -555,6 +556,17 @@ export function main(argv = process.argv.slice(2)) {
     return 0;
   }
 
+  // An unknown --gate fails fast instead of falling through to the native
+  // packaging path (macOS DMG, TestFlight, signed CLI) — e.g. a stale
+  // `--gate=biome-jsh` left in .releaserc.json after biome-jsh moved out.
+  const packageGate = resolveNpmPackageGate(args.gate);
+  if (args.gate && args.gate !== 'worker' && !packageGate) {
+    console.error(
+      `[release-native] unknown --gate=${args.gate} (expected worker, cherry or cherry-version)`
+    );
+    return 2;
+  }
+
   const changedFiles = isFirstRelease(args.last) ? [] : getChangedFiles(args.last);
 
   if (args.gate === 'worker') {
@@ -563,7 +575,6 @@ export function main(argv = process.argv.slice(2)) {
     return 0;
   }
 
-  const packageGate = resolveNpmPackageGate(args.gate);
   if (packageGate) {
     runNpmPackageGate(args, changedFiles, packageGate);
     return 0;
