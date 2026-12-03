@@ -266,11 +266,11 @@ describe('publishWithRetry', () => {
     const opts = base();
     const result = await publishWithRetry({
       ...opts,
-      args: ['.', '--provenance', '--tag', 'latest'],
+      args: ['.', '--provenance', '--tag', 'six'],
       spawn,
     });
     expect(result).toEqual({ code: 0, attempts: 1, alreadyPublished: false });
-    expect(calls).toEqual([['publish', '.', '--provenance', '--tag', 'latest']]);
+    expect(calls).toEqual([['publish', '.', '--provenance', '--tag', 'six']]);
     expect(opts.sleep).not.toHaveBeenCalled();
   });
 
@@ -487,7 +487,50 @@ describe('release config wiring', () => {
     expect(
       exec.publishCmd.startsWith('node packages/dev-tools/tools/npm-publish-retry.mjs . ')
     ).toBe(true);
-    expect(exec.publishCmd).toMatch(/npm-publish-retry\.mjs \. --provenance --tag latest &&/);
+    expect(exec.publishCmd).toMatch(/npm-publish-retry\.mjs \. --provenance --tag six &&/);
+  });
+
+  it('never moves sliccy@latest: six publishes under the `six` dist-tag', () => {
+    // `latest` belongs to the 7.x line published from ai-ecoverse/slicc-cli
+    // (upgrade plan W1 item 4 / W4). Only the root package's tag moved.
+    const exec = plugin('@semantic-release/exec');
+    expect(exec.publishCmd).not.toMatch(/--tag[ =]latest\b/);
+    expect(exec.publishCmd.match(/--tag[ =]\S+/g)).toEqual(['--tag six']);
+    expect(BIOME_JSH_PUBLISH_CMD).not.toContain('--tag');
+    expect(CHERRY_PUBLISH_CMD).not.toContain('--tag');
+  });
+
+  it('checks an already-published six version without consulting any dist-tag', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'npm-publish-retry-six-'));
+    try {
+      writeFileSync(
+        join(dir, 'package.json'),
+        JSON.stringify({ name: 'sliccy', version: '6.9.9' })
+      );
+      const { spawn, calls } = scriptedNpm([[1, PUBLISH_CONFLICT]], {
+        dist: { integrity: INTEGRITY, attestations: PROVENANCE },
+      });
+      const result = await publishWithRetry({
+        args: ['.', '--provenance', '--tag', 'six'],
+        spawn,
+        cwd: dir,
+        env: {},
+        stdout: { write() {} },
+        stderr: { write() {} },
+        log: () => {},
+        sleep: async () => {},
+        publishTimeoutMs: 5,
+        probeTimeoutMs: 5,
+      });
+      expect(result).toEqual({ code: 0, attempts: 1, alreadyPublished: true });
+      expect(calls).toEqual([
+        ['publish', '.', '--provenance', '--tag', 'six'],
+        ['view', 'sliccy@6.9.9', 'dist', '--json'],
+        ['pack', dir, '--dry-run', '--json', '--ignore-scripts'],
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('publishes biome-jsh through the retry wrapper', () => {

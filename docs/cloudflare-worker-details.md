@@ -373,6 +373,115 @@ SAMEORIGIN`), `Cache-Control: no-store`, no Document-Isolation-Policy, and COEP
   `serveAssetWithArchiveFallback` tries `ASSETS`, then R2, then stale-asset reload;
   bucket GC is 14 days.
 
+## <a name="hub-bundle-asset"></a>Hub bundle release asset (`slicc-tray-hub-<version>.tgz`)
+
+Every GitHub Release carries `slicc-tray-hub-<version>.tgz`, the two Workers as this
+release deployed them. sliccy-ai vendors six's hub from it and deploys the same script
+name, `slicc-tray-hub` (upgrade plan W2).
+
+**Where it comes from.** `scripts/publish-worker.sh` (release `publishCmd`) runs each
+`wrangler deploy` with `--outdir` and `WRANGLER_OUTPUT_FILE_PATH` into one work dir, then
+calls `packages/dev-tools/tools/release-hub-bundle.mjs`. The files are the bytes wrangler
+uploaded. The root build's Worker output (`npm run build -w @slicc/cloudflare-worker`) is
+not used: it is built before `release-native.mjs` stamps `src/known-good-macos.json`,
+which the hub inlines.
+
+- `gate: "deploy"`: both Workers deployed; the bundles come from those deploys.
+- `gate: "skip"` (no worker/UI-relevant change) and `gate: "off"`
+  (`SLICC_WORKER_DEPLOY=off`): nothing is deployed. Fresh `wrangler deploy --dry-run
+--outdir` bundles are packaged, marked `deployed: false`.
+
+`SLICC_WORKER_DEPLOY=off` (default `on`) skips the e2b template, lifecycle gate, secrets,
+deploys and smoke tests, but keeps the R2 asset refresh (`upload-assets-to-r2.mjs`) and
+the archive. It is the switch for retiring six's deploys once sliccy-ai deploys the hub.
+The archive and `release-artifacts.json` are written before `@semantic-release/github`
+uploads `artifacts/release/*`, because exec's `publishCmd` runs first.
+
+**Layout** (paths relative to the archive root; there is no top-level folder):
+
+| Path                        | Contents                                                                                   |
+| --------------------------- | ------------------------------------------------------------------------------------------ |
+| `manifest.json`             | What this archive is (schema below)                                                        |
+| `wrangler.jsonc`            | `packages/cloudflare-worker/wrangler.jsonc`, byte for byte                                 |
+| `wrangler-preview.jsonc`    | `packages/cloudflare-worker/wrangler-preview.jsonc`, byte for byte                         |
+| `hub/index.js`              | **`slicc-tray-hub` Worker entry**: one self-contained ES module                            |
+| `hub/index.js.map`          | Its source map (not uploaded by the deploy)                                                |
+| `hub/README.md`             | wrangler's `--outdir` note (build timestamp)                                               |
+| `preview/preview-worker.js` | **`slicc-preview` Worker entry**, plus `.map` and `README.md` as above                     |
+| `ui/…`                      | `dist/ui` as uploaded: wrangler's ignore rules and `.assetsignore` applied (dotfiles kept) |
+| `SHA256SUMS`                | `sha256sum` lines over every other file                                                    |
+
+`ui/` holds every file wrangler uploads as an asset, plus `_headers` / `_redirects` when
+the build has them (wrangler applies those as rules). `.assetsignore` and the files it
+excludes are left out, since the tree is already filtered (dist/ui has none today).
+
+**`SHA256SUMS`** is GNU coreutils text format: one `<64 lowercase hex>  <path>` line per
+file (two spaces), sorted by path bytes, LF endings, every file except `SHA256SUMS`
+itself. Paths may contain spaces, never a newline or backslash.
+
+**`manifest.json`** (`schema: 1`):
+
+```json
+{
+  "schema": 1,
+  "name": "slicc-tray-hub",
+  "version": "6.260.45",
+  "tag": "v6.260.45",
+  "commit": "<40-hex commit the tag points to>",
+  "wrangler": "4.168.0",
+  "deployed": true,
+  "gate": "deploy",
+  "workers": {
+    "slicc-tray-hub": {
+      "config": "wrangler.jsonc",
+      "main": "hub/index.js",
+      "assets": "ui",
+      "versionId": "<Worker version id>"
+    },
+    "slicc-preview": {
+      "config": "wrangler-preview.jsonc",
+      "main": "preview/preview-worker.js",
+      "versionId": "<Worker version id>"
+    }
+  }
+}
+```
+
+`versionId` is the `version_id` of the `deploy` entry wrangler wrote to
+`WRANGLER_OUTPUT_FILE_PATH`. It is `null` when nothing deployed, and also after a
+routes-only deploy failure that `publish-worker.sh` accepts (the version is live, but
+wrangler stops before writing that entry).
+
+**Deploying the vendored copy.** Keep `hub/` and `ui/` as siblings, and don't let
+wrangler re-bundle:
+
+- `main` → `hub/index.js`, `no_bundle: true`, `assets.directory` → `ui`. Nothing else in
+  the config changes (same name, bindings, DO migrations `v1`, `v2-cloud-sessions`,
+  `v3-webhook-homes`, R2 buckets, vars).
+- `find_additional_modules` is **not needed**: the bundle is one module with every
+  import inlined, except `node:*` built-ins (`nodejs_compat`). `no_bundle` turns the
+  option on by default, and it then scans only `hub/`, where nothing else matches a
+  module rule. Set it to `false` so a stray `.js` next to the entry can never ship.
+- Without editing the config: `wrangler deploy --config wrangler.jsonc --no-bundle
+--assets ui hub/index.js` (and `--config wrangler-preview.jsonc --no-bundle
+preview/preview-worker.js`).
+
+**Verifying a download:**
+
+```bash
+V=6.260.45 D="$(mktemp -d)"
+gh release download "v$V" -R ai-ecoverse/slicc -D "$D" \
+  -p "slicc-tray-hub-$V.tgz" -p release-artifacts.json
+(cd "$D" && jq -r '.hubBundle | "\(.sha256)  \(.fileName)"' release-artifacts.json | sha256sum -c)
+mkdir "$D/x" && tar -xzf "$D/slicc-tray-hub-$V.tgz" -C "$D/x"
+(cd "$D/x" && sha256sum -c --quiet SHA256SUMS && jq . manifest.json)
+(cd "$D/x" && npx wrangler deploy --dry-run --config wrangler.jsonc --no-bundle --assets ui \
+  --outdir "$D/out" hub/index.js && cmp "$D/out/index.js" hub/index.js)
+```
+
+On macOS use `shasum -a 256 -c`. The dry run reads the same asset count and reports the
+same upload size as the release's own deploy.
+
 ## <a name="cloud-routes"></a>Cloud Cones routes
 
 All `/api/cloud/*` require `Authorization: Bearer <ims-access-token>` and route to

@@ -47,7 +47,7 @@ What it does, in order: check out your repo (`checkout: true`), boot the leader,
 | `fetch-file`                     | `''`            | VFS path published as the `<artifact-prefix>-file` artifact                                               |
 | `export-session`                 | `false`         | Publish the redacted transcript bundle as `<artifact-prefix>-session`                                     |
 | `expose-follower`                | `false`         | Run `slicc … follow <follower-runner>` on this runner (default runner `bash -c`)                          |
-| `slicc-version`                  | `latest`        | npm version of `sliccy` (node-server, and the webapp when `pin-webapp` is on)                             |
+| `slicc-version`                  | `six`           | npm tag/version of `sliccy` (node-server, and the webapp with `pin-webapp`); `six` = newest SLICC 6       |
 | `pin-webapp`                     | `false`         | Serve that package's `dist/ui` locally so production deploys cannot change the agent mid-run              |
 | `cli-version`                    | `latest`        | Release tag of the Go CLI                                                                                 |
 | `slicc-ref`                      | `main`          | Ref of this repo the actions are taken from                                                               |

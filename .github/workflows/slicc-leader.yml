@@ -96,9 +96,9 @@ on:
         type: string
         default: bash -c
       slicc-version:
-        description: npm version of `sliccy` (node-server) to run.
+        description: npm version of `sliccy` (node-server) to run. `six` is the newest SLICC 6 release.
         type: string
-        default: latest
+        default: six
       cli-version:
         description: Release tag of the Go `slicc` CLI, or `latest`.
         type: string
@@ -237,7 +237,7 @@ jobs:
         id: start
         uses: ./.slicc-gw/packages/github-workflow/actions/start-leader
         with:
-          slicc-version: ${{ inputs.slicc-version || 'latest' }}
+          slicc-version: ${{ inputs.slicc-version || 'six' }}
           port: ${{ inputs.port || '5710' }}
           duration: ${{ inputs.duration || '30m' }}
           mounts: ${{ inputs.mounts }}

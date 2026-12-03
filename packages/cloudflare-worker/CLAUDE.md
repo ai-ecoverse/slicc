@@ -141,6 +141,14 @@ lacks a `previews/` object-age lifecycle rule. TTL math, token scopes, retries, 
 `serve --bridge`, operator setup:
 [deploying-tray-worker](../../.agents/skills/deploying-tray-worker/SKILL.md). Extension: ai-ecoverse/slicc-extension.
 
+**Hub bundle release asset:** every release attaches `slicc-tray-hub-<version>.tgz`, which
+sliccy-ai vendors to deploy `slicc-tray-hub` itself. `publish-worker.sh` packages the bundles
+its own `wrangler deploy --outdir` calls uploaded (dry-run bundles when nothing deploys), both
+configs, `dist/ui` as uploaded, `manifest.json` and `SHA256SUMS`. Entry: `hub/index.js`, one
+module (`no_bundle`, no `find_additional_modules`). `SLICC_WORKER_DEPLOY=off` stops deploys
+but keeps R2 and the archive. Layout + manifest schema:
+[docs § Hub bundle](../../docs/cloudflare-worker-details.md#hub-bundle-asset).
+
 ## Operational Notes
 
 - Worker is coordination infrastructure, not a canonical session store.

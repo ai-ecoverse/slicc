@@ -66,6 +66,39 @@ import {
 export const NPM_INSTALL_DELAYS_MS = [5_000, 15_000, 45_000];
 
 /**
+ * Default `slicc-version`: the dist-tag six publishes under. `sliccy@latest`
+ * moves to the 7.x line from ai-ecoverse/slicc-cli, which has no
+ * `dist/node-server` for this action to run.
+ */
+export const DEFAULT_SLICC_VERSION = 'six';
+
+/**
+ * The `sliccy` version or tag to install. The default `six` becomes `latest`
+ * only when the registry answers with no `six` tag at all, before the first
+ * release published under it. A failed lookup keeps `six` and leaves registry
+ * blips to the install retries.
+ * @param {string} version the `slicc-version` input ('' = default)
+ * @param {typeof execFileSync} [exec]
+ */
+export function resolveSliccVersion(version, exec = execFileSync) {
+  const requested = version || DEFAULT_SLICC_VERSION;
+  if (requested !== DEFAULT_SLICC_VERSION) return requested;
+  let tags;
+  try {
+    tags = JSON.parse(
+      exec('npm', ['view', 'sliccy', 'dist-tags', '--json'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'inherit'],
+      })
+    );
+  } catch {
+    return requested;
+  }
+  const hasTag = (tag) => typeof tags?.[tag] === 'string' && tags[tag] !== '';
+  return !hasTag(DEFAULT_SLICC_VERSION) && hasTag('latest') ? 'latest' : requested;
+}
+
+/**
  * Install the published `sliccy` package (node-server) into a private prefix.
  * Retries a failed `npm install` with backoff: a transient registry 404 right
  * after a release once failed every leader boot in a benchmark check.
@@ -78,7 +111,7 @@ export function installNodeServer(
 ) {
   const prefix = join(home, 'leader');
   ensureDir(prefix);
-  const spec = `sliccy@${version || 'latest'}`;
+  const spec = `sliccy@${resolveSliccVersion(version, exec)}`;
   const args = [
     'install',
     '--prefix',
@@ -137,7 +170,7 @@ export function resolveNodeServer(home, exec = execFileSync) {
     console.log(`[start-leader] using local node-server ${entry}`);
     return entry;
   }
-  return installNodeServer(home, input('slicc-version', { fallback: 'latest' }), exec);
+  return installNodeServer(home, input('slicc-version', { fallback: DEFAULT_SLICC_VERSION }), exec);
 }
 
 /**

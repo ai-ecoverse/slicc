@@ -14,6 +14,7 @@ import { FAKE_LEGACY_NODE_SERVER, FAKE_NODE_SERVER, setup } from '../tests/helpe
 import { isAlive, readState, terminate } from './gh-io.mjs';
 import {
   bootLeader,
+  DEFAULT_SLICC_VERSION,
   installNodeServer,
   launchPinnedWebapp,
   main,
@@ -22,6 +23,7 @@ import {
   readBootInputs,
   removeCredentialFiles,
   resolveNodeServer,
+  resolveSliccVersion,
   waitForWebapp,
   writeCredentialFiles,
 } from './start-leader.mjs';
@@ -379,6 +381,67 @@ describe('start-leader', () => {
     expect(() => installNodeServer(join(t.root, 'other'), 'latest', vi.fn())).toThrow(/is missing/);
     t.inputs({ 'node-server': '', 'slicc-version': '6.1.0' });
     expect(resolveNodeServer(t.home, exec)).toMatch(/index\.js$/);
+  });
+
+  it('defaults slicc-version to the six dist-tag, never latest', () => {
+    expect(DEFAULT_SLICC_VERSION).toBe('six');
+    const view = vi.fn(() => JSON.stringify({ six: '6.261.0', latest: '7.1.0' }));
+    expect(resolveSliccVersion('', view)).toBe('six');
+    expect(resolveSliccVersion('six', view)).toBe('six');
+    expect(view).toHaveBeenCalledWith(
+      'npm',
+      ['view', 'sliccy', 'dist-tags', '--json'],
+      expect.objectContaining({ encoding: 'utf8' })
+    );
+  });
+
+  it('resolveSliccVersion passes an explicit version or tag through without asking npm', () => {
+    const view = vi.fn();
+    expect(resolveSliccVersion('6.1.0', view)).toBe('6.1.0');
+    expect(resolveSliccVersion('latest', view)).toBe('latest');
+    expect(view).not.toHaveBeenCalled();
+  });
+
+  it('resolveSliccVersion uses latest only while the registry has no six tag', () => {
+    expect(resolveSliccVersion('', () => JSON.stringify({ latest: '6.260.44' }))).toBe('latest');
+    expect(resolveSliccVersion('', () => JSON.stringify({ six: '', latest: '6.260.44' }))).toBe(
+      'latest'
+    );
+    // No answer, or an unusable one: keep six and let the install retries decide.
+    const offline = () => {
+      throw new Error('npm error code ENOTFOUND');
+    };
+    expect(resolveSliccVersion('', offline)).toBe('six');
+    expect(resolveSliccVersion('', () => 'not json')).toBe('six');
+    expect(resolveSliccVersion('', () => JSON.stringify({}))).toBe('six');
+  });
+
+  it('resolveNodeServer installs sliccy@six when slicc-version is unset', () => {
+    const installs = [];
+    const exec = vi.fn((cmd, args) => {
+      if (args[0] === 'view') return JSON.stringify({ six: '6.261.0', latest: '7.1.0' });
+      installs.push(args.at(-1));
+      const entry = join(t.home, 'leader', 'node_modules', 'sliccy', 'dist', 'node-server');
+      mkdirSync(entry, { recursive: true });
+      writeFileSync(join(entry, 'index.js'), '');
+    });
+    t.inputs({ 'node-server': '', 'slicc-version': '' });
+    expect(resolveNodeServer(t.home, exec)).toMatch(/index\.js$/);
+    expect(installs).toEqual(['sliccy@six']);
+  });
+
+  it('keeps the action and reusable workflow defaults on six', () => {
+    const action = readFileSync(
+      new URL('../actions/start-leader/action.yml', import.meta.url),
+      'utf8'
+    );
+    expect(action).toMatch(/ {2}slicc-version:\n(?: {4}.*\n)*? {4}default: six\n/);
+    const workflow = readFileSync(
+      new URL('../../../.github/workflows/slicc-leader.yml', import.meta.url),
+      'utf8'
+    );
+    expect(workflow).toContain("slicc-version: ${{ inputs.slicc-version || 'six' }}");
+    expect(workflow).not.toMatch(/slicc-version[^\n]*'latest'/);
   });
 
   it('installNodeServer retries a failed npm install with backoff', () => {
