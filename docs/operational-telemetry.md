@@ -335,14 +335,15 @@ account identifiers. Keep it that way — this endpoint is reachable by anyone.
 the same numbers are queryable from the Cloudflare GraphQL Analytics API. This is the only
 place a worker 500 becomes visible — the worker emits no RUM.
 
-**The regression alarm is the spend tripwire.**
-`.github/workflows/cloudflare-spend-monitor.yml` runs daily at 06:30 UTC (after the UTC
-day closes), queries the GraphQL Analytics API for Durable Object duration/requests and
-Workers requests, converts them to an estimated USD/day, and opens or comments on a
-`cloudflare-spend`-labelled GitHub issue once the estimate passes the `$3/day` default
-(override via `vars.CLOUDFLARE_SPEND_THRESHOLD_USD`); it auto-closes the issue when spend
-falls back under. The estimator is unit-tested in
-`packages/dev-tools/cloudflare-spend-monitor/lib.test.mjs`.
+**The regression alarm is the spend tripwire.** It now lives in
+[ai-ecoverse/sliccy-ai](https://github.com/ai-ecoverse/sliccy-ai#cloudflare-spend-monitor)
+as its `Cloudflare spend` workflow, because scheduled workflows stop once this repository
+is archived. It runs daily at 06:30 UTC (after the UTC day closes), queries the GraphQL
+Analytics API for Durable Object duration/requests and Workers requests across the whole
+Cloudflare account, converts them to an estimated USD/day, and opens or comments on a
+`cloudflare-spend`-labelled issue in sliccy-ai once the estimate passes the `$3/day`
+default (override via sliccy-ai's `vars.CLOUDFLARE_SPEND_THRESHOLD_USD`); it auto-closes
+the issue when spend falls back under.
 
 This is worth understanding as an availability signal and not just a cost one: the
 worker's expensive failure modes are runaway loops — a leader that reconnects forever, a
