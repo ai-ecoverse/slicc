@@ -191,13 +191,16 @@ type UserMessageEcho struct {
 // (leader→follower, v10): the leader handed the prompt to its kernel
 // ("accepted") or could not ("rejected", with a human-readable Error).
 // "accepted" does not mean the agent started. Sent only to the sender, keyed
-// by the follower's MessageID.
+// by the follower's MessageID. Code is an additive typed reason on a
+// rejection (AckCodeSevenRequired); an unknown or absent Code falls back to
+// Error.
 type UserMessageAck struct {
 	Type      string `json:"type"` // "user_message_ack"
 	MessageID string `json:"messageId"`
 	ScoopJid  string `json:"scoopJid"`
 	State     string `json:"state"` // "accepted" | "rejected"
 	Error     string `json:"error,omitempty"`
+	Code      string `json:"code,omitempty"`
 }
 
 // NewSession asks the leader to start a fresh conversation on the cone this
@@ -352,6 +355,10 @@ const (
 
 	AckAccepted = "accepted"
 	AckRejected = "rejected"
+
+	// AckCodeSevenRequired is a SLICC 6 leader that takes no new prompts
+	// until it moves to SLICC 7. Retrying cannot help.
+	AckCodeSevenRequired = "seven-required"
 
 	AgentMessageStart = "message_start"
 	AgentContentDelta = "content_delta"

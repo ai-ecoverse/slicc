@@ -108,6 +108,38 @@ export type CDPPayload = Record<string, unknown>;
  */
 export type TranscriptExportSelector = { kind: 'active' } | { kind: 'frozen'; sessionId: string };
 
+// ---------------------------------------------------------------------------
+// Typed prompt refusals
+// ---------------------------------------------------------------------------
+
+/**
+ * Why a leader refused a follower's prompt, carried as
+ * `user_message_ack.code` next to the human-readable `error`.
+ *
+ * - `seven-required`: this leader is SLICC 6 and takes no new turns until its
+ *   profile moves to SLICC 7 (the `seven-required` flag). Retrying will not
+ *   help; the person who runs the leader has to upgrade it.
+ *
+ * Additive and optional: a leader that has no code for a refusal omits it,
+ * and a peer that does not know a code falls back to `error`. Validate an
+ * inbound value with {@link isUserMessageRejectCode} before acting on it.
+ */
+export type UserMessageRejectCode = 'seven-required';
+
+/** The refusal code a SLICC 6 leader sends once it requires SLICC 7. */
+export const SEVEN_REQUIRED_REJECT_CODE = 'seven-required' satisfies UserMessageRejectCode;
+
+/** Every valid {@link UserMessageRejectCode}, for runtime validation of a peer's value. */
+export const VALID_USER_MESSAGE_REJECT_CODES: ReadonlySet<UserMessageRejectCode> =
+  new Set<UserMessageRejectCode>([SEVEN_REQUIRED_REJECT_CODE]);
+
+/** Narrow an untrusted wire value to a known {@link UserMessageRejectCode}. */
+export function isUserMessageRejectCode(value: unknown): value is UserMessageRejectCode {
+  return (
+    typeof value === 'string' && (VALID_USER_MESSAGE_REJECT_CODES as ReadonlySet<string>).has(value)
+  );
+}
+
 /**
  * Additive version handshake, sent by BOTH sides as their first message on
  * channel open. Legacy peers drop it harmlessly (TS: unknown-message warn;
@@ -466,7 +498,14 @@ export type LeaderToFollowerMessage =
    * a follower keeps waiting for real activity. `rejected` carries a
    * human-readable `error`, and is also sent at once when the leader has no
    * unit to deliver to (then `scoopJid` is `''`). A biscotto gets one only for
-   * an approved message that was actually delivered.
+   * an approved message that was actually delivered, or for one its leader
+   * refused outright before review (`code: 'seven-required'`).
+   *
+   * `code` (additive, `rejected` only) says WHY in a form a client can branch
+   * on; see {@link UserMessageRejectCode}. `error` stays the human-readable
+   * reason, so a client that ignores `code` (an older build, the iOS mirror,
+   * the `slicc` CLI's printout) still shows something true. Absent for every
+   * refusal that has no code of its own.
    */
   | {
       type: 'user_message_ack';
@@ -474,6 +513,7 @@ export type LeaderToFollowerMessage =
       scoopJid: string;
       state: 'accepted' | 'rejected';
       error?: string;
+      code?: UserMessageRejectCode;
     }
   /**
    * The leader stopped the unit this follower aborted, and every scoop that

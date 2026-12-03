@@ -32,6 +32,18 @@ func TestPromptAckRejection(t *testing.T) {
 			wantRejected: true,
 		},
 		{
+			name:         "a seven-required refusal names the cause",
+			raw:          `{"type":"user_message_ack","messageId":"mine","scoopJid":"cone","state":"rejected","error":"SLICC 6 no longer takes new prompts.","code":"seven-required"}`,
+			wantReason:   "the leader requires SLICC 7: SLICC 6 no longer takes new prompts.",
+			wantRejected: true,
+		},
+		{
+			name:         "an unknown code falls back to the error",
+			raw:          `{"type":"user_message_ack","messageId":"mine","scoopJid":"cone","state":"rejected","error":"later","code":"eight-required"}`,
+			wantReason:   "the leader rejected the prompt: later",
+			wantRejected: true,
+		},
+		{
 			name: "another message's rejection is ignored",
 			raw:  `{"type":"user_message_ack","messageId":"theirs","scoopJid":"cone","state":"rejected","error":"x"}`,
 		},

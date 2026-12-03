@@ -613,7 +613,7 @@ export const LEADER_TO_FOLLOWER_CORPUS: LeaderCorpus = {
 /**
  * Further shapes of a variant already keyed above, for a variant whose optional
  * fields change meaning with a discriminating value (`user_message_ack` carries
- * `error` only when `rejected`). A separate list because the keyed corpus holds
+ * `error` only when `rejected`, and `code` only on a typed refusal). A separate list because the keyed corpus holds
  * exactly one fixture per type (the Swift suite rejects duplicates there).
  * Emitted as `leaderToFollowerExtra`; a decoder that predates it ignores it.
  */
@@ -629,6 +629,20 @@ export const LEADER_TO_FOLLOWER_EXTRA_CORPUS: ReadonlyArray<{
       scoopJid: 'cone',
       state: 'rejected',
       error: 'The agent could not start this message',
+    },
+  },
+  // A typed refusal (`code`, additive): a SLICC 6 leader that requires SLICC 7.
+  // iOS decodes the case and shows `error`; it has no field for `code`.
+  {
+    ios: 'decoded',
+    message: {
+      type: 'user_message_ack',
+      messageId: 'm5',
+      scoopJid: 'cone',
+      state: 'rejected',
+      error:
+        'SLICC 6 no longer takes new prompts. Upgrade this session to SLICC 7 to keep working; its chats and files stay readable.',
+      code: 'seven-required',
     },
   },
 ];

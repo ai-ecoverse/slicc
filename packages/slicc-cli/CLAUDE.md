@@ -25,7 +25,8 @@ slicc <verb>-cloud [--index N|--session <id>]   Resolve join URL from iCloud, ru
 - `prompt` ends on `turn_end`/`error`, or a processing→ready `status` flip
   (`SLICC_PROMPT_SETTLE`, default 2 s) with no resumed activity/pending
   `tool_use_start` — a tool-using turn flips `ready` **twice**, so exiting on the
-  first gives an empty reply. A v10 leader's `user_message_ack` `rejected` exits 1.
+  first gives an empty reply. A v10 leader's `user_message_ack` `rejected` exits 1
+  (`code: "seven-required"` prints "the leader requires SLICC 7").
   [Exit codes](../../docs/slicc-cli-details.md#prompt-exit-codes).
 - `prompt --allsettled <dur>` (`prompt_settled.go`) also waits for every unit: exits
   once the turn ended, no unit is `processing` or has a pending tool, and no frame

@@ -80,6 +80,18 @@ describe('tray sync golden-fixture corpus', () => {
       (entry) => entry.message.type === 'user_message_ack'
     );
     expect(rejected?.message).toMatchObject({ state: 'rejected', error: expect.any(String) });
+    // A typed refusal carries a code every peer can validate; the plain one has none.
+    const coded = LEADER_TO_FOLLOWER_EXTRA_CORPUS.filter(
+      (entry) => entry.message.type === 'user_message_ack' && 'code' in entry.message
+    ).map((entry) => entry.message);
+    expect(coded).toEqual([
+      expect.objectContaining({
+        state: 'rejected',
+        code: 'seven-required',
+        error: expect.any(String),
+      }),
+    ]);
+    expect(Object.hasOwn(rejected?.message ?? {}, 'code')).toBe(false);
     // An extra shape must say the same thing about iOS as its keyed fixture.
     for (const extra of LEADER_TO_FOLLOWER_EXTRA_CORPUS) {
       expect(extra.ios).toBe(LEADER_TO_FOLLOWER_CORPUS[extra.message.type].ios);
