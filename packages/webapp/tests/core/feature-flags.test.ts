@@ -114,6 +114,14 @@ describe('feature flag registry', () => {
         defaultValue: 'off',
         userToggleable: true,
       }),
+      // Dark until the final six release flips it (default 'on',
+      // userToggleable false); toggleable so QA can turn it on per browser.
+      expect.objectContaining({
+        id: 'seven-required',
+        label: 'SLICC 7 required',
+        defaultValue: 'off',
+        userToggleable: true,
+      }),
     ]);
     expect(listFlags()[0]).not.toHaveProperty('overridableFloats');
     expect(listFlags()[2]).not.toHaveProperty('floatDefaults');
@@ -278,6 +286,7 @@ describe('feature flag registry', () => {
       'no-default-skills': 'off',
       'seven-banner': 'on',
       'seven-default': 'off',
+      'seven-required': 'off',
     });
     expect(
       resolveFlags(
@@ -296,6 +305,7 @@ describe('feature flag registry', () => {
       'no-default-skills': 'off',
       'seven-banner': 'on',
       'seven-default': 'off',
+      'seven-required': 'off',
     });
   });
 

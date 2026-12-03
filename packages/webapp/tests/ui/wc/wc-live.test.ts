@@ -11,7 +11,9 @@ installWcDomStubs();
 
 import {
   FEATURE_FLAG_STORAGE_KEY,
+  type FeatureFlagDefinition,
   initFeatureFlags,
+  listFlags,
   updateCentralFlagValues,
 } from '../../../src/core/feature-flags.js';
 import type { RegisteredScoop } from '../../../src/scoops/types.js';
@@ -21,6 +23,7 @@ import {
   DEFAULT_DOCK_TREE_ON_BOOT,
   DOCK_TREE_STORAGE_KEY,
   mountSevenBannerInShell,
+  mountSevenGateInShell,
   prepareWcShell,
   wireDockTreePersistence,
   wireWcChipTips,
@@ -1118,6 +1121,9 @@ describe('workspaceForSelection (workbench files, terminal and memory)', () => {
 
 describe('mountSevenBannerInShell', () => {
   let stop: (() => void) | undefined;
+  // The banner's own behaviour, with the seven gate (which hides it) open
+  // whatever the bundled default of `seven-required` is.
+  const GATE_OPEN = { 'seven-required': 'off' } as const;
 
   beforeEach(() => {
     document.body.replaceChildren();
@@ -1141,7 +1147,7 @@ describe('mountSevenBannerInShell', () => {
   };
 
   it('mounts the banner before the shell at the default', async () => {
-    initFeatureFlags('standalone');
+    initFeatureFlags('standalone', GATE_OPEN);
     stop = mountSevenBannerInShell(fakeLog());
     await vi.waitFor(() => expect(document.getElementById(SEVEN_BANNER_ID)).not.toBeNull());
     expect(document.getElementById(SEVEN_BANNER_ID)?.nextElementSibling?.localName).toBe(
@@ -1153,34 +1159,127 @@ describe('mountSevenBannerInShell', () => {
   });
 
   it('shows nothing while the seven-banner flag is off', async () => {
-    initFeatureFlags('standalone', { 'seven-banner': 'off' });
+    initFeatureFlags('standalone', { ...GATE_OPEN, 'seven-banner': 'off' });
     stop = mountSevenBannerInShell(fakeLog());
     await settle();
     expect(document.getElementById(SEVEN_BANNER_ID)).toBeNull();
   });
 
   it('follows a central refresh in an open tab: off removes it, on mounts it', async () => {
-    initFeatureFlags('standalone', { 'seven-banner': 'off' });
+    initFeatureFlags('standalone', { ...GATE_OPEN, 'seven-banner': 'off' });
     stop = mountSevenBannerInShell(fakeLog());
     await settle();
     expect(document.getElementById(SEVEN_BANNER_ID)).toBeNull();
 
-    updateCentralFlagValues('standalone', {});
+    updateCentralFlagValues('standalone', GATE_OPEN);
     await vi.waitFor(() => expect(document.getElementById(SEVEN_BANNER_ID)).not.toBeNull());
-    updateCentralFlagValues('standalone', { 'seven-banner': 'on' });
+    updateCentralFlagValues('standalone', { ...GATE_OPEN, 'seven-banner': 'on' });
     await settle();
     expect(document.querySelectorAll(`#${SEVEN_BANNER_ID}`)).toHaveLength(1);
 
-    updateCentralFlagValues('standalone', { 'seven-banner': 'off' });
+    updateCentralFlagValues('standalone', { ...GATE_OPEN, 'seven-banner': 'off' });
     expect(document.getElementById(SEVEN_BANNER_ID)).toBeNull();
     expect(localStorage.getItem(SEVEN_BANNER_DISMISSED_KEY)).toBeNull();
   });
 
   it('stops following refreshes once unsubscribed', async () => {
-    initFeatureFlags('standalone', { 'seven-banner': 'off' });
+    initFeatureFlags('standalone', { ...GATE_OPEN, 'seven-banner': 'off' });
     mountSevenBannerInShell(fakeLog())();
-    updateCentralFlagValues('standalone', { 'seven-banner': 'on' });
+    updateCentralFlagValues('standalone', { ...GATE_OPEN, 'seven-banner': 'on' });
     await settle();
     expect(document.getElementById(SEVEN_BANNER_ID)).toBeNull();
+  });
+});
+
+describe('mountSevenGateInShell', () => {
+  let stop: (() => void) | undefined;
+  let band: HTMLElement;
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    localStorage.removeItem(FEATURE_FLAG_STORAGE_KEY);
+    band = document.createElement('slicc-composer');
+    band.append(document.createElement('slicc-input-card'));
+    document.body.append(band);
+  });
+
+  afterEach(() => {
+    stop?.();
+    stop = undefined;
+    initFeatureFlags('standalone');
+  });
+
+  const settle = async (): Promise<void> => {
+    await import('../../../src/ui/wc/wc-seven-gate.js');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  const gate = (): HTMLElement | null => document.getElementById('slicc-seven-gate');
+
+  const definition = (): FeatureFlagDefinition =>
+    listFlags().find((flag) => flag.id === 'seven-required')!;
+
+  it('follows the bundled default when the worker sends nothing (off while dark)', async () => {
+    initFeatureFlags('standalone');
+    stop = mountSevenGateInShell(band, fakeLog(), 'standalone');
+    await settle();
+    const bundledOn = definition().defaultValue === 'on';
+    expect(gate() !== null).toBe(bundledOn);
+    expect(band.hasAttribute('data-seven-gate')).toBe(bundledOn);
+  });
+
+  it('turns the composer into the card while seven-required is on', async () => {
+    initFeatureFlags('standalone', { 'seven-required': 'on' });
+    stop = mountSevenGateInShell(band, fakeLog(), 'standalone');
+    await vi.waitFor(() => expect(gate()).not.toBeNull());
+    // Inside the band (its 680px inner column once the component upgrades).
+    expect(band.contains(gate())).toBe(true);
+    expect(band.hasAttribute('data-seven-gate')).toBe(true);
+  });
+
+  it('turns on per browser with a local override while user-toggleable (QA in production)', async () => {
+    initFeatureFlags('standalone', { 'seven-required': 'off' });
+    localStorage.setItem(FEATURE_FLAG_STORAGE_KEY, JSON.stringify({ 'seven-required': 'on' }));
+    stop = mountSevenGateInShell(band, fakeLog(), 'standalone');
+    await settle();
+    expect(gate() !== null).toBe(definition().userToggleable);
+  });
+
+  it.each(['hosted-leader', 'cherry'] as const)(
+    'never shows on %s, flag on or not',
+    async (float) => {
+      initFeatureFlags(float, { 'seven-required': 'on' });
+      stop = mountSevenGateInShell(band, fakeLog(), float);
+      await settle();
+      expect(gate()).toBeNull();
+    }
+  );
+
+  it('follows a central refresh: on mounts it, off gives the composer back', async () => {
+    initFeatureFlags('standalone', { 'seven-required': 'off' });
+    stop = mountSevenGateInShell(band, fakeLog(), 'standalone');
+    await settle();
+    expect(gate()).toBeNull();
+
+    updateCentralFlagValues('standalone', { 'seven-required': 'on' });
+    await vi.waitFor(() => expect(gate()).not.toBeNull());
+    updateCentralFlagValues('standalone', { 'seven-required': 'off' });
+    expect(gate()).toBeNull();
+    expect(band.hasAttribute('data-seven-gate')).toBe(false);
+  });
+
+  it('hides the SLICC 7 banner while the card is up', async () => {
+    const appCol = document.createElement('div');
+    appCol.className = 'wcui-appcol';
+    appCol.append(document.createElement('nav'), document.createElement('slicc-shell'));
+    document.body.append(appCol);
+    initFeatureFlags('standalone', { 'seven-required': 'on' });
+    const stopBanner = mountSevenBannerInShell(fakeLog(), 'standalone');
+    await import('../../../src/ui/wc/wc-seven-banner.js');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.getElementById(SEVEN_BANNER_ID)).toBeNull();
+
+    updateCentralFlagValues('standalone', { 'seven-required': 'off' });
+    await vi.waitFor(() => expect(document.getElementById(SEVEN_BANNER_ID)).not.toBeNull());
+    stopBanner();
   });
 });

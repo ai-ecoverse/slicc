@@ -47,7 +47,11 @@ import {
   type TrayComputersSource,
 } from './tray-leader/computers-router.js';
 import type { LeaderSyncContext } from './tray-leader/context.js';
-import { FollowerDispatch, type FollowerMessageOutcome } from './tray-leader/follower-dispatch.js';
+import {
+  FollowerDispatch,
+  type FollowerMessageOutcome,
+  type FollowerMessageRefusal,
+} from './tray-leader/follower-dispatch.js';
 import {
   type ConnectedFollower,
   deriveFloatType,
@@ -86,7 +90,7 @@ import type { TrayDataChannelLike } from './tray-webrtc.js';
 
 const log = createLogger('tray-leader-sync');
 
-export type { FloatType, FollowerMessageOutcome, RemoteExecResult };
+export type { FloatType, FollowerMessageOutcome, FollowerMessageRefusal, RemoteExecResult };
 export { deriveFloatType, isCherryTarget, labelForFollower, selectTeleportPool };
 
 export interface LeaderSyncManagerOptions {
@@ -156,6 +160,16 @@ export interface LeaderSyncManagerOptions {
    * leader's `lickManager.emitEvent`.
    */
   onForwardedLick?: (event: LickEvent, originBootstrapId: string) => void;
+  /**
+   * Whether this leader refuses every follower prompt right now, and why.
+   * Asked first, before a prompt is reviewed (biscotto), echoed to the other
+   * followers or handed to {@link onFollowerMessage}: a refused prompt goes
+   * nowhere and its sender alone gets a `user_message_ack` `rejected` with
+   * this `error` and `code` at once. `null` (or omitted) takes prompts as
+   * before. Wired to the `seven-required` gate (W1 item 2); the kernel
+   * refuses the same prompts again on its side.
+   */
+  refuseFollowerMessages?: () => FollowerMessageRefusal | null;
   /**
    * Handle a user message arriving from a follower.
    *

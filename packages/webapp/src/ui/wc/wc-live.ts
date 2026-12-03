@@ -9,7 +9,13 @@
 
 import { clipUtf16, LAST_ACTIVITY_MAX } from '../../base/utf16-clip.js';
 import type { BrowserAPI, CDPTransport } from '../../cdp/index.js';
-import { isFeatureEnabled, onCentralFlagValuesUpdated } from '../../core/feature-flags.js';
+import {
+  type FeatureFlagFloat,
+  getFeatureFlagFloat,
+  isFeatureEnabled,
+  onCentralFlagValuesUpdated,
+} from '../../core/feature-flags.js';
+import { isSevenRequired } from '../../core/seven-required.js';
 import { installPageStorageSync } from '../../kernel/page-storage-sync.js';
 import type { RemoteTerminalView } from '../../kernel/remote-terminal-view.js';
 import { type SpawnedKernelHost, spawnKernelWorker } from '../../kernel/spawn.js';
@@ -1093,10 +1099,15 @@ function openProfileExportDialog(log: Pick<BootStageLogger, 'error'>): void {
  * turning it on or off reaches tabs that are already open. Lazy; never blocks
  * boot. Returns the unsubscribe.
  */
-export function mountSevenBannerInShell(log: Pick<BootStageLogger, 'error'>): () => void {
+export function mountSevenBannerInShell(
+  log: Pick<BootStageLogger, 'error'>,
+  float: FeatureFlagFloat = getFeatureFlagFloat()
+): () => void {
   let banner: typeof import('./wc-seven-banner.js') | undefined;
+  // The gate card is the stronger form of the same invitation; one at a time.
+  const wanted = (): boolean => isFeatureEnabled('seven-banner') && !isSevenRequired(float);
   const sync = (): void => {
-    if (!isFeatureEnabled('seven-banner')) {
+    if (!wanted()) {
       if (banner) document.getElementById(banner.SEVEN_BANNER_ID)?.remove();
       return;
     }
@@ -1104,13 +1115,47 @@ export function mountSevenBannerInShell(log: Pick<BootStageLogger, 'error'>): ()
       .then((mod) => {
         banner = mod;
         const appCol = document.querySelector<HTMLElement>('.wcui-appcol');
-        if (!appCol || !isFeatureEnabled('seven-banner')) return;
+        if (!appCol || !wanted()) return;
         mod.mountSevenBanner(document, appCol, appCol.querySelector(':scope > slicc-shell'), {
           onExport: () => openProfileExportDialog(log),
           origin: location.origin,
         });
       })
       .catch((err) => log.error('SLICC 7 banner failed', err));
+  };
+  sync();
+  return onCentralFlagValuesUpdated(sync);
+}
+
+/**
+ * Turn the composer into the *Upgrade to SLICC 7* card while `seven-required`
+ * is closed for `float` (W1 item 2), and put it back when it opens: follows
+ * central flag refreshes like the banner, so an operator's switch reaches
+ * open tabs. A local `flags set seven-required` shows here after a reload
+ * (the kernel follows it at once). Lazy; never blocks boot. Returns the
+ * unsubscribe.
+ */
+export function mountSevenGateInShell(
+  composer: HTMLElement,
+  log: Pick<BootStageLogger, 'error'>,
+  float: FeatureFlagFloat = getFeatureFlagFloat()
+): () => void {
+  let gate: typeof import('./wc-seven-gate.js') | undefined;
+  const sync = (): void => {
+    if (!isSevenRequired(float)) {
+      gate?.unmountSevenGate(document, composer);
+      return;
+    }
+    import('./wc-seven-gate.js')
+      .then((mod) => {
+        gate = mod;
+        if (!isSevenRequired(float)) return;
+        mod.mountSevenGate(document, composer, {
+          origin: location.origin,
+          onExport: () => openProfileExportDialog(log),
+        });
+      })
+      .catch((err) => log.error('SLICC 7 gate failed', err));
   };
   sync();
   return onCentralFlagValuesUpdated(sync);
@@ -1616,7 +1661,11 @@ export function attachWcWorkbench(
     });
     window.addEventListener('unload', profileTeardown, { once: true });
     window.addEventListener('unload', runnerTeardown, { once: true });
-    window.addEventListener('unload', mountSevenBannerInShell(log), { once: true });
+    const gateFloat = options.standalone?.runtimeMode ?? getFeatureFlagFloat();
+    window.addEventListener('unload', mountSevenGateInShell(refs.composer, log, gateFloat), {
+      once: true,
+    });
+    window.addEventListener('unload', mountSevenBannerInShell(log, gateFloat), { once: true });
   }
 
   // Nav: model picker + avatar menu (settings dialog, legacy-UI escape hatch).

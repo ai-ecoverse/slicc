@@ -660,6 +660,18 @@
         "state": "rejected",
         "error": "The agent could not start this message"
       }
+    },
+    {
+      "type": "user_message_ack",
+      "ios": "decoded",
+      "message": {
+        "type": "user_message_ack",
+        "messageId": "m5",
+        "scoopJid": "cone",
+        "state": "rejected",
+        "error": "SLICC 6 no longer takes new prompts. Upgrade this session to SLICC 7 to keep working; its chats and files stay readable.",
+        "code": "seven-required"
+      }
     }
   ],
   "followerToLeader": [

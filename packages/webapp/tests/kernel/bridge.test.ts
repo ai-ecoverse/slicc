@@ -134,6 +134,7 @@ describe('Bridge createCallbacks', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       createScoopTab: vi.fn().mockResolvedValue(undefined),
       registerScoop: vi.fn().mockResolvedValue(undefined),
       unregisterScoop: vi.fn().mockResolvedValue(undefined),
@@ -810,6 +811,7 @@ describe('Bridge handlePanelMessage', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       createScoopTab: vi.fn(),
       registerScoop: vi.fn().mockResolvedValue(undefined),
       unregisterScoop: vi.fn().mockResolvedValue(undefined),
@@ -1193,6 +1195,7 @@ describe('Bridge follower mode', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       createScoopTab: vi.fn(),
       registerScoop: vi.fn().mockResolvedValue(undefined),
       unregisterScoop: vi.fn().mockResolvedValue(undefined),
@@ -1345,6 +1348,24 @@ describe('Bridge follower mode', () => {
     expect(mockSync.sendSprinkleLick).not.toHaveBeenCalled();
     // routeSprinkleLick → orchestrator.handleMessage on the cone
     expect(mockOrchestrator.handleMessage).toHaveBeenCalled();
+  });
+
+  it('sprinkle-lick while seven-required is closed leaves no lick bubble and starts nothing', async () => {
+    mockOrchestrator.assertTurnsAllowed.mockImplementation(() => {
+      throw new Error('SLICC 6 no longer takes new prompts.');
+    });
+
+    simulatePanelMessage({
+      type: 'sprinkle-lick',
+      sprinkleName: 'inline',
+      body: { action: 'accept' },
+      targetScoop: undefined,
+    });
+
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(mockOrchestrator.handleMessage).not.toHaveBeenCalled();
+    expect((bridge as any).getBuffer('cone_1')).toEqual([]);
   });
 
   it('sprinkle-lick carrying a handoff lickId flips the card and still routes to the cone', async () => {
@@ -1617,6 +1638,7 @@ describe('Bridge.routeSprinkleLick', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       createScoopTab: vi.fn().mockResolvedValue(undefined),
       registerScoop: vi.fn().mockResolvedValue(undefined),
       unregisterScoop: vi.fn().mockResolvedValue(undefined),
@@ -2133,6 +2155,7 @@ describe('Bridge follower-forwarding bridge', () => {
     await bridge.bind({
       getScoops: vi.fn(() => []),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
     } as any);
   });
 
@@ -2194,6 +2217,7 @@ describe('Bridge request-scoop-transcript', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       getScoopContext: vi.fn(() => undefined),
       getQueuedMessageIds: vi.fn(() => []),
     } as any);
@@ -2269,6 +2293,7 @@ describe('Bridge request-scoop-chat-messages', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       getScoopContext: vi.fn(() => undefined),
       getQueuedMessageIds: vi.fn(() => []),
     } as any);
@@ -2395,6 +2420,7 @@ describe('Bridge handlePanelMessage dispatch', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       registerScoop: vi.fn().mockResolvedValue(undefined),
       unregisterScoop: vi.fn().mockResolvedValue(undefined),
       getWorkUnits: vi.fn(() => ({ close: workUnitClose })),
@@ -3112,6 +3138,7 @@ describe('Bridge handleRequestScoopMessages', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       getScoopContext: vi.fn(() => undefined),
       getQueuedMessageIds: vi.fn(() => []),
     };

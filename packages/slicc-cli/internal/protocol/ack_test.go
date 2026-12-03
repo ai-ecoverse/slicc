@@ -28,6 +28,11 @@ func TestUserMessageAckDecodes(t *testing.T) {
 			want: UserMessageAck{Type: TypeUserMessageAck, MessageID: "m4", State: AckRejected, Error: "no agent"},
 		},
 		{
+			name: "rejected with a typed code",
+			raw:  `{"type":"user_message_ack","messageId":"m5","scoopJid":"cone","state":"rejected","error":"SLICC 6 no longer takes new prompts.","code":"seven-required"}`,
+			want: UserMessageAck{Type: TypeUserMessageAck, MessageID: "m5", ScoopJid: "cone", State: AckRejected, Error: "SLICC 6 no longer takes new prompts.", Code: AckCodeSevenRequired},
+		},
+		{
 			// A future state still decodes; callers match only the states they know.
 			name: "unknown state",
 			raw:  `{"type":"user_message_ack","messageId":"m3","scoopJid":"cone","state":"queued"}`,

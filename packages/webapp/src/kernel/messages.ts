@@ -16,6 +16,7 @@ import {
   type ComputerInputEvent,
   isExtensionMessage as isExtensionMessageEnvelope,
   type ToolProgressEvent,
+  type UserMessageRejectCode,
   type WebhookDeliveryDisposition,
 } from '@slicc/shared-ts';
 import type { MessageAttachment } from '../core/attachments.js';
@@ -107,6 +108,12 @@ export interface UserMessageAckMsg {
   scoopJid: string;
   ok: boolean;
   error?: string;
+  /**
+   * Typed reason for a refusal (`ok: false`), when there is one: today only
+   * `seven-required`. Forwarded to the sending follower as
+   * `user_message_ack.code`. Additive; a panel that ignores it keeps `error`.
+   */
+  code?: UserMessageRejectCode;
 }
 
 /**

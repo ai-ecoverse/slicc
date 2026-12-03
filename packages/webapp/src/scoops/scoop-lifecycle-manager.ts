@@ -177,6 +177,14 @@ export interface ScoopLifecycleDeps {
    * `ScoopContext`. Optional: a manager built without one journals nothing.
    */
   getTurnJournal?(): TurnJournal | null;
+  /**
+   * Throws while the `seven-required` gate refuses new turns
+   * (`Orchestrator.assertTurnsAllowed`). Run first by {@link
+   * ScoopLifecycleManager.sendPrompt} and {@link ScoopLifecycleManager.resumeTurn},
+   * the two places a turn starts. Optional: a manager built without it never
+   * refuses.
+   */
+  assertTurnsAllowed?(): void;
   /** Top-level orchestrator-callback surface. */
   callbacks: ScoopLifecycleCallbacks;
   /** Idle-timer ops — armed on every `ready` transition for non-cone scoops, cleared on destroy. */
@@ -651,6 +659,7 @@ export class ScoopLifecycleManager {
     images: ImageContent[] = [],
     options?: { steer?: boolean; guestGates?: TurnGuestGate[] }
   ): Promise<void> {
+    this.deps.assertTurnsAllowed?.();
     const record = this.deps.getScoops().get(jid);
     if (record && isGelatiereUnit(record)) {
       // Every ingress path (cron, session-settled, manual run, direct message)
@@ -704,6 +713,7 @@ export class ScoopLifecycleManager {
    * {@link sendPrompt}'s status bookkeeping so the UI sees an ordinary turn.
    */
   async resumeTurn(jid: string, resumeCount: number, guestGates: TurnGuestGate[]): Promise<void> {
+    this.deps.assertTurnsAllowed?.();
     const context = this.getContext(jid);
     const unit = this.units.get(jid);
     if (!context || !unit || context.isBusy) return;

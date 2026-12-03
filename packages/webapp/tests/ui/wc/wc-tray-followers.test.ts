@@ -6,6 +6,9 @@ import { installWcDomStubs } from './wc-dom-stubs.js';
 // component library into this module graph.
 installWcDomStubs();
 
+import { SEVEN_REQUIRED_REJECT_CODE } from '@slicc/shared-ts';
+import { initFeatureFlags } from '../../../src/core/feature-flags.js';
+import { SEVEN_REQUIRED_MESSAGE, SevenRequiredError } from '../../../src/core/seven-required.js';
 import type { LeaderTrayRuntimeStatus } from '../../../src/scoops/tray-leader.js';
 import { LeaderSyncManager } from '../../../src/scoops/tray-leader-sync.js';
 import type { FollowerToLeaderMessage } from '../../../src/scoops/tray-sync-protocol.js';
@@ -576,7 +579,11 @@ describe('WC tray follower message routing (#2382)', () => {
    * `WorkUnitClient`. Only the pieces `onFollowerMessage` / `onFollowerAbort`
    * touch are real.
    */
-  function makeLeaderOptions(leaderSelectedJid: string | null, sendError?: Error) {
+  function makeLeaderOptions(
+    leaderSelectedJid: string | null,
+    sendError?: Error,
+    runtimeMode: 'standalone' | 'hosted-leader' = 'standalone'
+  ) {
     const sends: Array<{ id: string; text: string; messageId?: string }> = [];
     const stops: string[] = [];
     const addUserMessage = vi.fn();
@@ -609,6 +616,7 @@ describe('WC tray follower message routing (#2382)', () => {
       window: { dispatchEvent: vi.fn() },
       log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
       sprinkleManager: { available: () => [], opened: () => [] },
+      runtimeMode,
     } as unknown as Parameters<typeof createLeaderOptionsFactory>[0];
     // A real manager with no followers: `onFollowerMessage` also refreshes the
     // worker-realm follower shim, which walks the whole capability surface.
@@ -652,6 +660,43 @@ describe('WC tray follower message routing (#2382)', () => {
     expect(outcome).toEqual({ scoopJid: 'cone_a', state: 'rejected', error: 'kernel gone' });
     expect(deps.log.warn).toHaveBeenCalledWith('follower message delivery failed', {
       error: 'kernel gone',
+    });
+  });
+
+  it('keeps the typed code of a seven-required kernel refusal on the outcome', async () => {
+    const { options } = makeLeaderOptions('cone_a', new SevenRequiredError());
+    const outcome = await options.onFollowerMessage('hi', 'fm7', undefined, {
+      targetScoopJid: 'cone_a',
+    });
+    expect(outcome).toEqual({
+      scoopJid: 'cone_a',
+      state: 'rejected',
+      error: SEVEN_REQUIRED_MESSAGE,
+      code: SEVEN_REQUIRED_REJECT_CODE,
+    });
+  });
+
+  describe('refuseFollowerMessages (seven-required)', () => {
+    afterEach(() => initFeatureFlags('standalone', {}));
+
+    it('refuses every follower prompt with the typed error while the flag is on', () => {
+      initFeatureFlags('standalone', { 'seven-required': 'on' });
+      const { options } = makeLeaderOptions('cone_a');
+      expect(options.refuseFollowerMessages?.()).toEqual({
+        error: SEVEN_REQUIRED_MESSAGE,
+        code: SEVEN_REQUIRED_REJECT_CODE,
+      });
+    });
+
+    it('takes prompts while the flag is off', () => {
+      initFeatureFlags('standalone', { 'seven-required': 'off' });
+      expect(makeLeaderOptions('cone_a').options.refuseFollowerMessages?.()).toBeNull();
+    });
+
+    it('never refuses on a cloud-core hosted leader', () => {
+      initFeatureFlags('hosted-leader', { 'seven-required': 'on' });
+      const { options } = makeLeaderOptions('cone_a', undefined, 'hosted-leader');
+      expect(options.refuseFollowerMessages?.()).toBeNull();
     });
   });
 

@@ -489,6 +489,14 @@ func promptAckRejection(raw []byte, messageID string) (string, bool) {
 	}
 	switch ack.State {
 	case protocol.AckRejected:
+		if ack.Code == protocol.AckCodeSevenRequired {
+			// The leader's own text says what to do; name the cause first so a
+			// script can tell it from a transient refusal.
+			if ack.Error == "" {
+				return "the leader requires SLICC 7", true
+			}
+			return "the leader requires SLICC 7: " + ack.Error, true
+		}
 		if ack.Error == "" {
 			return "the leader rejected the prompt", true
 		}

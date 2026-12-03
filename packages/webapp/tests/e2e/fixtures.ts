@@ -8,6 +8,11 @@
  * spec with a `WRANGLER_CRASHED`-named error, instead of letting the remaining
  * specs bleed out with `ERR_CONNECTION_REFUSED`. The post-test half attributes
  * the crash to the spec that was running when workerd went down.
+ *
+ * It also keeps the `seven-required` gate open in every context the suite
+ * creates (`seven-gate.ts`): the specs drive SLICC 6 turns, which the gate
+ * refuses, and the harness serves staging's flags, where the gate is on. A
+ * spec about the gate itself sets `test.use({ sevenGateOpen: false })`.
  */
 import { test as base, expect } from '@playwright/test';
 import {
@@ -17,6 +22,7 @@ import {
   RESTART_TIMEOUT_MS,
 } from './leader-health.js';
 import { LEADER_ORIGIN, WRANGLER_SUPERVISOR_ORIGIN } from './playwright.config.js';
+import { openSevenGate } from './seven-gate.js';
 
 export { WRANGLER_CRASHED, WranglerCrashedError } from './leader-health.js';
 export { expect };
@@ -38,7 +44,12 @@ function healthDeps(origin: string): LeaderHealthDeps {
  *  re-probes (a refused connection costs milliseconds) and may recover. */
 const state = createLeaderHealthState();
 
-export const test = base.extend<{ leaderAlive: void }>({
+export const test = base.extend<{ leaderAlive: void; sevenGateOpen: boolean }>({
+  sevenGateOpen: [true, { option: true }],
+  context: async ({ context, sevenGateOpen }, use) => {
+    if (sevenGateOpen) await openSevenGate(context);
+    await use(context);
+  },
   leaderAlive: [
     async ({ baseURL }, use, testInfo) => {
       const deps = healthDeps(baseURL ?? LEADER_ORIGIN);

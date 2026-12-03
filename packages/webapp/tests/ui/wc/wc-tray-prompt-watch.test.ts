@@ -11,6 +11,7 @@ import {
   PROMPT_RECEIVED_SILENCE_NOTE,
   PROMPT_SILENCE_NOTE,
   promptRejectedNote,
+  SEVEN_REQUIRED_NOTE,
 } from '../../../src/ui/wc/follower-prompt-watch.js';
 import { buildFollowerOptions } from '../../../src/ui/wc/wc-tray.js';
 
@@ -155,6 +156,20 @@ describe('tray role-switch follower: prompt silence hint', () => {
     expect(said(promptRejectedNote('kernel gone'))).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(FOLLOWER_PROMPT_SILENCE_MS * 2);
     expect(notes()).toHaveLength(0);
+  });
+
+  it('a seven-required refusal adds the upgrade note, not the raw error', () => {
+    const { role, handle, said } = mountRole();
+    handle.sendMessage('refused', 'm1');
+    role.options.onUserMessageAck?.({
+      messageId: 'm1',
+      scoopJid: 'cone_1',
+      state: 'rejected',
+      error: 'SLICC 6 no longer takes new prompts.',
+      code: 'seven-required',
+    });
+    expect(said(SEVEN_REQUIRED_NOTE)).toHaveLength(1);
+    expect(said(promptRejectedNote('SLICC 6 no longer takes new prompts.'))).toHaveLength(0);
   });
 
   it('a rejected ack for a unit not on screen adds nothing here', () => {

@@ -10,9 +10,11 @@ import {
   CHERRY_RUNTIME_TAG,
   isCherryHostEventMessage,
   isCherrySliccEventMessage,
+  isUserMessageRejectCode,
   reassembleCDPResponse,
   reassembleComputerFrame,
   reassembleComputerNativeFrame,
+  SEVEN_REQUIRED_REJECT_CODE,
   sendCDPResponse,
   sendComputerFrame,
   sendComputerNativeFrame,
@@ -31,6 +33,25 @@ describe('tray-sync-protocol', () => {
     // constant — bump both together.
     expect(TRAY_SYNC_PROTOCOL_VERSION).toBe(10);
     expect(CHERRY_RUNTIME_TAG).toBe('slicc-cherry');
+  });
+
+  it('types a seven-required refusal on user_message_ack without a version bump', () => {
+    // `code` is additive: an older peer drops it and keeps showing `error`, so
+    // the protocol version stays at 10.
+    const ack: LeaderToFollowerMessage = {
+      type: 'user_message_ack',
+      messageId: 'm1',
+      scoopJid: 'cone',
+      state: 'rejected',
+      error: 'SLICC 6 no longer takes new prompts.',
+      code: SEVEN_REQUIRED_REJECT_CODE,
+    };
+    expect(JSON.parse(JSON.stringify(ack))).toMatchObject({ code: 'seven-required' });
+    expect(SEVEN_REQUIRED_REJECT_CODE).toBe('seven-required');
+    expect(isUserMessageRejectCode('seven-required')).toBe(true);
+    for (const bogus of ['', 'Seven-Required', 'kernel-busy', 7, null, undefined, {}]) {
+      expect(isUserMessageRejectCode(bogus)).toBe(false);
+    }
   });
 
   it('includes model catalog and selection state in leader messages', () => {

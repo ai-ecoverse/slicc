@@ -1,4 +1,9 @@
-import type { TraySudoAttestation, TraySudoDecision, TraySudoKind } from '@slicc/shared-ts';
+import type {
+  TraySudoAttestation,
+  TraySudoDecision,
+  TraySudoKind,
+  UserMessageRejectCode,
+} from '@slicc/shared-ts';
 import type { BrowserAPI } from '../../cdp/browser-api.js';
 import type { CDPTransport } from '../../cdp/transport.js';
 import type { MessageAttachment } from '../../core/attachments.js';
@@ -35,6 +40,8 @@ export interface FollowerSyncManagerOptions {
     scoopJid: string;
     state: 'accepted' | 'rejected';
     error?: string;
+    /** Typed refusal (`rejected` only, validated): `seven-required`. */
+    code?: UserMessageRejectCode;
   }) => void;
   /**
    * The leader echoed a message THIS follower sent. The echo is not rendered

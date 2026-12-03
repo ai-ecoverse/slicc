@@ -96,6 +96,9 @@ vi.mock('../../src/tools/tool-ui.js', () => ({
 }));
 
 const { Bridge } = await import('../../src/kernel/facade.js');
+const { SEVEN_REQUIRED_MESSAGE, SevenRequiredError, TurnRefusedError, turnRefusalCodeOf } =
+  await import('../../src/core/seven-required.js');
+const { SEVEN_REQUIRED_REJECT_CODE } = await import('@slicc/shared-ts');
 const { OffscreenClient } = await import('../../src/ui/offscreen-client.js');
 
 import type {
@@ -133,6 +136,7 @@ function makeOrchestratorMock() {
       },
     ]),
     handleMessage: vi.fn().mockResolvedValue(undefined),
+    assertTurnsAllowed: vi.fn(),
     createScoopTab: vi.fn(),
     registerScoop: vi.fn().mockResolvedValue(undefined),
     unregisterScoop: vi.fn().mockResolvedValue(undefined),
@@ -184,6 +188,7 @@ async function tick(ms = 10): Promise<void> {
 describe('Kernel facade parity', () => {
   let facade: KernelFacade;
   let client: KernelClientFacade;
+  let offscreen: InstanceType<typeof OffscreenClient>;
   let orchestrator: ReturnType<typeof makeOrchestratorMock>;
   let callbacks: ReturnType<typeof makeClientCallbacks>;
 
@@ -205,6 +210,7 @@ describe('Kernel facade parity', () => {
     callbacks = makeClientCallbacks();
     const offscreenClient = new OffscreenClient(callbacks);
     client = offscreenClient;
+    offscreen = offscreenClient;
   });
 
   // 1. request-state snapshot shape
@@ -401,6 +407,36 @@ describe('Kernel facade parity', () => {
     expect(channelMsg.chatJid).toBe(record.jid);
     expect(channelMsg.content).toBe('Start with the abstracts.');
     expect(channelMsg.senderId).toBe('user');
+  });
+
+  it('cone-create with a prompt while seven-required is closed: the cone, an error card, no turn', async () => {
+    orchestrator.assertTurnsAllowed.mockImplementation(() => {
+      throw new SevenRequiredError();
+    });
+    sentMessages.length = 0;
+    await client.registerScoop(
+      {
+        jid: 'temp',
+        name: 'Research',
+        folder: 'cone-pending-2',
+        parentJid: null,
+        requiresTrigger: false,
+        assistantLabel: 'Research',
+        addedAt: '',
+      },
+      { prompt: 'Start with the abstracts.' }
+    );
+    await tick();
+
+    expect(orchestrator.registerScoop).toHaveBeenCalledOnce();
+    const record = orchestrator.registerScoop.mock.calls[0][0] as RegisteredScoop;
+    expect(orchestrator.handleMessage).not.toHaveBeenCalled();
+    expect((facade as InstanceType<typeof Bridge>).getMessagesForJid(record.jid)).toEqual([]);
+    expect(sentMessages).toContainEqual(
+      expect.objectContaining({
+        payload: { type: 'error', scoopJid: record.jid, error: SEVEN_REQUIRED_MESSAGE },
+      })
+    );
   });
 
   // 3d. A new cone starts on the model of the cone the page has selected
@@ -660,6 +696,79 @@ describe('Kernel facade parity', () => {
           ok: false,
           error: 'gelatiere has no model',
         },
+      })
+    );
+  });
+
+  it('refuses a user-message while seven-required is closed: typed ack, nothing buffered', async () => {
+    orchestrator.assertTurnsAllowed.mockImplementation(() => {
+      throw new SevenRequiredError();
+    });
+    const panelAck = offscreen.sendUserMessage({
+      scoopJid: 'cone_1',
+      text: 'one more thing',
+      messageId: 'msg-7',
+    });
+    const refused = await panelAck.then(
+      () => null,
+      (err: unknown) => err
+    );
+
+    // The kernel never saw the prompt, and it joined no transcript.
+    expect(orchestrator.handleMessage).not.toHaveBeenCalled();
+    expect((facade as InstanceType<typeof Bridge>).getMessagesForJid('cone_1')).not.toContainEqual(
+      expect.objectContaining({ id: 'msg-7' })
+    );
+    expect(sentMessages).toContainEqual(
+      expect.objectContaining({
+        source: 'offscreen',
+        payload: expect.objectContaining({
+          type: 'user-message-ack',
+          messageId: 'msg-7',
+          ok: false,
+          error: SEVEN_REQUIRED_MESSAGE,
+          code: SEVEN_REQUIRED_REJECT_CODE,
+        }),
+      })
+    );
+    // The panel-RPC rejection keeps the code for the tray leader to forward.
+    expect(refused).toBeInstanceOf(TurnRefusedError);
+    expect(turnRefusalCodeOf(refused)).toBe(SEVEN_REQUIRED_REJECT_CODE);
+  });
+
+  it('keeps a plain kernel refusal uncoded', async () => {
+    orchestrator.handleMessage.mockRejectedValueOnce(new Error('kernel busy'));
+    const refused = await offscreen
+      .sendUserMessage({ scoopJid: 'cone_1', text: 'hi', messageId: 'msg-8' })
+      .then(
+        () => null,
+        (err: unknown) => err
+      );
+    expect(refused).toBeInstanceOf(Error);
+    expect(refused).not.toBeInstanceOf(TurnRefusedError);
+    expect(turnRefusalCodeOf(refused)).toBeUndefined();
+  });
+
+  it('surfaces a refused composer send (no requestId) as an error card', async () => {
+    orchestrator.assertTurnsAllowed.mockImplementation(() => {
+      throw new SevenRequiredError();
+    });
+    sentMessages.length = 0;
+    for (const listener of messageListeners) {
+      listener(
+        {
+          source: 'panel',
+          payload: { type: 'user-message', scoopJid: 'cone_1', text: 'hi', messageId: 'msg-9' },
+        },
+        {},
+        () => {}
+      );
+    }
+    await tick();
+    expect(orchestrator.handleMessage).not.toHaveBeenCalled();
+    expect(sentMessages).toContainEqual(
+      expect.objectContaining({
+        payload: { type: 'error', scoopJid: 'cone_1', error: SEVEN_REQUIRED_MESSAGE },
       })
     );
   });

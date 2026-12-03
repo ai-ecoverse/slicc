@@ -22,7 +22,7 @@ import type { AgentEvent } from '../types.js';
 import { RemoteWorkUnitClient } from '../work-unit-client/remote.js';
 import {
   FollowerPromptWatch,
-  promptRejectedNote,
+  promptRefusalNote,
   promptSilenceNote,
 } from './follower-prompt-watch.js';
 import { wireWcAttach } from './wc-attach.js';
@@ -431,9 +431,9 @@ export async function bootFollowerFloat(
       if (unitId !== shownUnitId()) return;
       controller.addAssistantMessage(promptSilenceNote(received, isExtensionSidePanel));
     },
-    onRejected: (unitId, error) => {
+    onRejected: (unitId, error, code) => {
       if (unitId === null || unitId !== shownUnitId()) return;
-      controller.addAssistantMessage(promptRejectedNote(error));
+      controller.addAssistantMessage(promptRefusalNote(error, code, isExtensionSidePanel));
     },
   });
   agentEventListeners.add(() => promptWatch.noteLeaderActivity());

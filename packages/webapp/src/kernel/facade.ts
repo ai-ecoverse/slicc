@@ -17,6 +17,7 @@ import type { BrowserAPI } from '../cdp/index.js';
 import type { AgentEvent } from '../core/agent-types.js';
 import type { MessageAttachment } from '../core/attachments.js';
 import { readoptFeatureFlagsFromCache } from '../core/feature-flags-cache.js';
+import { turnRefusalCodeOf } from '../core/seven-required.js';
 import { getBudgetWindowSnapshot, refreshBudgetWindow } from '../providers/budget-usage-source.js';
 import { AGENT_BRIDGE_GLOBAL_KEY, type AgentBridge } from '../scoops/agent-bridge.js';
 import { SessionStore } from '../scoops/chat-session-store.js';
@@ -843,6 +844,18 @@ export class Bridge implements KernelFacade {
       ? `\n\n> Delivery note: ${unresolvedTargetSummary} could not be resolved; delivered to fallback ${JSON.stringify(target.folder)}.`
       : '';
     const content = baseContent + deliveryNote;
+    // `seven-required`: sprinkles stay usable behind the gate card, but their
+    // licks start no turn. Refuse before buffering, as `handleUserMessage`
+    // does, so the click leaves no lick bubble in the replayed transcript.
+    try {
+      this.orchestrator.assertTurnsAllowed();
+    } catch (err) {
+      log.info('Sprinkle lick refused', {
+        sprinkleName,
+        reason: err instanceof Error ? err.message : String(err),
+      });
+      return;
+    }
     const channelMsg: ChannelMessage = {
       id: msgId,
       chatJid: target.jid,
@@ -1249,6 +1262,18 @@ export class Bridge implements KernelFacade {
         scoopJid: scoop.jid,
         text: first,
         messageId: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      }).catch((err: unknown) => {
+        // A typed refusal (`seven-required`) of the brief: creating a cone is
+        // not a turn, so the cone stays (refusing it would strand the panel's
+        // optimistic entry), and the refusal lands on the new cone as an error
+        // card. `cone-create` names no scoop, so the generic panel-message
+        // catch could only log it.
+        if (!turnRefusalCodeOf(err)) throw err;
+        this.emit({
+          type: 'error',
+          scoopJid: scoop.jid,
+          error: err instanceof Error ? err.message : String(err),
+        } satisfies ErrorMsg);
       });
       // `handleUserMessage` buffers the prompt SYNCHRONOUSLY before it awaits
       // the turn, so the gate opens on the call, not on the answer: a replay
@@ -2094,6 +2119,18 @@ export class Bridge implements KernelFacade {
   private async handleUserMessage(
     msg: Extract<PanelToOffscreenMessage, { type: 'user-message' }>
   ): Promise<void> {
+    if (!this.followerSync) {
+      // `seven-required` (W1 item 2): refuse before buffering, so a prompt that
+      // will never run does not join the transcript the panel and every
+      // follower replay. `handleMessage` refuses again for every other source.
+      try {
+        this.orchestrator?.assertTurnsAllowed();
+      } catch (err) {
+        this.emitUserMessageAck(msg, false, err);
+        if (!msg.requestId) throw err;
+        return;
+      }
+    }
     this.getBuffer(msg.scoopJid).push({
       id: msg.messageId,
       role: 'user',
@@ -2186,6 +2223,7 @@ export class Bridge implements KernelFacade {
     err?: unknown
   ): void {
     if (!msg.requestId) return;
+    const code = ok ? undefined : turnRefusalCodeOf(err);
     this.emit({
       type: 'user-message-ack',
       requestId: msg.requestId,
@@ -2195,6 +2233,7 @@ export class Bridge implements KernelFacade {
       ...(ok
         ? {}
         : { error: err instanceof Error ? err.message : err != null ? String(err) : undefined }),
+      ...(code ? { code } : {}),
     });
   }
 

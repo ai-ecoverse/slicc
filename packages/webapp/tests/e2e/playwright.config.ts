@@ -115,8 +115,12 @@ export default defineConfig({
       // instead of simulating production routes. --route localhost is NOT
       // equivalent: it rewrites token.localhost previews into the app origin.
       // --local uses real local DO/R2 storage, never the deployed staging hub.
-      // Staging and production have identical feature flags and DO bindings;
-      // their OAuth IDs and cloud-dashboard origins are not exercised here.
+      // Staging and production have the same DO bindings; their OAuth IDs and
+      // cloud-dashboard origins are not exercised here. Their feature flags
+      // differ while the SLICC 7 cutover is dark (`seven-default`,
+      // `seven-required` are on in staging only): `seven-default` acts only on
+      // www, and the suite opens the `seven-required` gate itself
+      // (`seven-gate.ts`), because it drives SLICC 6 turns the gate refuses.
       //
       // wrangler runs under `wrangler-server.ts`, a supervisor, rather than
       // being spawned directly: Playwright never revives a `webServer`, and
