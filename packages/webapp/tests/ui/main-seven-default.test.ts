@@ -65,6 +65,13 @@ vi.mock('../../src/ui/provider-settings.js', () => ({ applyProviderDefaults: vi.
 vi.mock('../../src/ui/tray-leader-fatal.js', () => ({ releaseTrayLeaderOnFatalBoot: vi.fn() }));
 
 const WWW = 'https://www.sliccy.ai';
+/**
+ * A cached `/api/flags` answer that says on: the flag's reading in a browser
+ * once the final release turns the bundle on, so these tests hold either way.
+ */
+const READING_ON = {
+  'slicc_feature_flags_remote:standalone': JSON.stringify({ 'seven-default': 'on' }),
+};
 
 function memoryStorage(seed: Record<string, string>) {
   const values = new Map(Object.entries(seed));
@@ -98,7 +105,7 @@ async function bootMain(
 ) {
   const url = new URL(href);
   const replace = vi.fn();
-  const storage = memoryStorage(opts.keys ?? {});
+  const storage = memoryStorage({ ...READING_ON, ...opts.keys });
   vi.stubGlobal('window', {
     location: { href, origin: url.origin, search: url.search, hash: url.hash, replace },
     localStorage: storage,

@@ -168,6 +168,8 @@ const FEATURE_FLAGS: readonly FeatureFlagDefinition[] = Object.freeze([
     // browser on www (a local override outranks the worker). The final release
     // sets `defaultValue: 'on'`, `userToggleable: false`, and production's
     // `FEATURE_FLAGS` to "on"; after that, production's "off" is the kill switch.
+    // A new browser whose reading (override, cache, bundle) is off never waits
+    // on `/api/flags`, so the worker's "on" alone doesn't send it: flip the bundle.
     defaultValue: 'off',
     userToggleable: true,
     since: '2026-12-03',

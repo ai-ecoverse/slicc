@@ -109,17 +109,31 @@ interface Browser {
   deps: SevenDefaultDeps;
 }
 
+const CACHE_KEY = featureFlagsRemoteCacheKey('standalone');
+
+/**
+ * A browser on `href`. `cached` is the cached `/api/flags` answer for the
+ * standalone float: on by default, standing in for a reading that says on
+ * (as the bundle will after the final release), so the redirect tests hold
+ * in both phases. `cached: null` is a browser with no cache, where the
+ * bundled default decides.
+ */
 function browser(
   href = `${WWW}/`,
   opts: {
     keys?: Record<string, string>;
+    cached?: Record<string, string> | null;
     opfs?: Record<string, 'directory' | 'file'>;
     flags?: Record<string, string> | Response | 'hang';
   } = {}
 ): Browser {
   const url = new URL(href);
   const replace = vi.fn<(url: string) => void>();
-  const storage = memoryStorage(opts.keys);
+  const cached = opts.cached === undefined ? { 'seven-default': 'on' } : opts.cached;
+  const storage = memoryStorage({
+    ...(cached ? { [CACHE_KEY]: JSON.stringify(cached) } : {}),
+    ...opts.keys,
+  });
   vi.stubGlobal('localStorage', storage);
   const opfs = new FakeOpfsRoot(new Map(Object.entries(opts.opfs ?? {})));
   const idb = new IDBFactory();
@@ -379,7 +393,7 @@ describe('goToSevenIfNewBrowser', () => {
     for (const call of b.opfs.calls) expect(call.options).toBeUndefined();
     expect([...b.opfs.entries.keys()]).toEqual([]);
     expect(b.storage.writes).toEqual([]);
-    expect(b.storage.length).toBe(0);
+    expect(b.storage.length).toBe(1);
   });
 
   it('leaves a browser with a six key on six, without touching OPFS, IndexedDB or the network', async () => {
@@ -469,25 +483,28 @@ describe('goToSevenIfNewBrowser', () => {
 });
 
 describe('the seven-default flag', () => {
-  it('asks the worker for the standalone float, on the page origin', async () => {
+  it('asks the worker for the standalone float, on the page origin, once the reading says on', async () => {
     const b = browser();
     await goToSevenIfNewBrowser(b.win, b.deps);
     expect(b.fetchImpl).toHaveBeenCalledOnce();
     expect(String(b.fetchImpl.mock.calls[0]?.[0])).toBe(`${WWW}/api/flags?float=standalone`);
   });
 
-  it('goes to seven when the worker says on', async () => {
+  it('goes to seven when the reading and the worker say on', async () => {
     const b = browser(`${WWW}/`, { flags: { 'seven-default': 'on' } });
     expect(await goToSevenIfNewBrowser(b.win, b.deps)).toBe(true);
   });
 
-  it('stays on six when the worker says off', async () => {
+  it("stays on six when the worker says off (the kill switch), and doesn't cache it", async () => {
     const b = browser(`${WWW}/`, { flags: { 'seven-default': 'off' } });
     expect(await goToSevenIfNewBrowser(b.win, b.deps)).toBe(false);
     expect(b.replace).not.toHaveBeenCalled();
+    expect(b.storage.getItem(CACHE_KEY)).toBe(JSON.stringify({ 'seven-default': 'on' }));
+    expect(b.storage.writes).toEqual([]);
   });
 
-  it('follows the bundled default when the worker has no value for it', async () => {
+  it("uses the bundled default when the worker's fresh answer doesn't name the flag", async () => {
+    // The fresh answer replaces the cached one, as every refresh does.
     const b = browser(`${WWW}/`, { flags: { 'experimental-settings': 'on' } });
     expect(await goToSevenIfNewBrowser(b.win, b.deps)).toBe(BUNDLED_ON);
   });
@@ -496,49 +513,52 @@ describe('the seven-default flag', () => {
     ['answers 503', new Response('down', { status: 503 })],
     ['answers garbage', new Response('not json', { status: 200 })],
     ["doesn't answer in time", 'hang' as const],
-  ])('follows the bundled default when /api/flags %s', async (_label, flags) => {
-    const b = browser(`${WWW}/`, { flags });
-    expect(await goToSevenIfNewBrowser(b.win, b.deps)).toBe(BUNDLED_ON);
-    expect(b.storage.writes).toEqual([]);
-  });
-
-  it("follows the cached answer when /api/flags doesn't answer", async () => {
-    const cacheKey = featureFlagsRemoteCacheKey('standalone');
-    const on = browser(`${WWW}/`, {
-      keys: { [cacheKey]: JSON.stringify({ 'seven-default': 'on' }) },
-      flags: 'hang',
-    });
+  ])('keeps the reading when /api/flags %s', async (_label, flags) => {
+    const on = browser(`${WWW}/`, { flags });
     expect(await goToSevenIfNewBrowser(on.win, on.deps)).toBe(true);
-    const off = browser(`${WWW}/`, {
-      keys: { [cacheKey]: JSON.stringify({ 'seven-default': 'off' }) },
-      flags: 'hang',
-    });
-    expect(await goToSevenIfNewBrowser(off.win, off.deps)).toBe(false);
+    expect(on.storage.writes).toEqual([]);
   });
 
-  it('prefers a fresh answer over the cached one, and caches neither', async () => {
-    const cacheKey = featureFlagsRemoteCacheKey('standalone');
-    const cached = JSON.stringify({ 'seven-default': 'on' });
+  it("doesn't ask the worker when the reading says off, so its on doesn't reach this load", async () => {
     const b = browser(`${WWW}/`, {
-      keys: { [cacheKey]: cached },
-      flags: { 'seven-default': 'off' },
+      cached: { 'seven-default': 'off' },
+      flags: { 'seven-default': 'on' },
     });
     expect(await goToSevenIfNewBrowser(b.win, b.deps)).toBe(false);
-    expect(b.storage.getItem(cacheKey)).toBe(cached);
-    expect(b.storage.writes).toEqual([]);
+    expect(b.fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('lets the bundled default decide in a browser with no cache', async () => {
+    // Dark (off in the bundle): no redirect and no round trip, whatever the
+    // worker says. After the final release (on): the worker can still say off.
+    for (const [flags, expected] of [
+      [{ 'seven-default': 'on' }, BUNDLED_ON],
+      [{ 'seven-default': 'off' }, false],
+      [{}, BUNDLED_ON],
+      ['hang', BUNDLED_ON],
+    ] as const) {
+      const b = browser(`${WWW}/`, { cached: null, flags });
+      expect(await goToSevenIfNewBrowser(b.win, b.deps), JSON.stringify(flags)).toBe(expected);
+      expect(b.fetchImpl.mock.calls.length, JSON.stringify(flags)).toBe(BUNDLED_ON ? 1 : 0);
+      expect(b.storage.writes).toEqual([]);
+    }
   });
 
   it('lets a local override decide while the flag is user-toggleable (QA in a fresh browser)', async () => {
     const on = browser(`${WWW}/`, {
+      cached: null,
       keys: { [FEATURE_FLAG_STORAGE_KEY]: JSON.stringify({ 'seven-default': 'on' }) },
       flags: { 'seven-default': 'off' },
     });
     expect(await goToSevenIfNewBrowser(on.win, on.deps)).toBe(definition.userToggleable);
     const off = browser(`${WWW}/`, {
+      cached: null,
       keys: { [FEATURE_FLAG_STORAGE_KEY]: JSON.stringify({ 'seven-default': 'off' }) },
       flags: { 'seven-default': 'on' },
     });
-    expect(await goToSevenIfNewBrowser(off.win, off.deps)).toBe(!definition.userToggleable);
+    expect(await goToSevenIfNewBrowser(off.win, off.deps)).toBe(
+      !definition.userToggleable && BUNDLED_ON
+    );
   });
 });
 

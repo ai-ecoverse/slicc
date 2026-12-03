@@ -25,15 +25,20 @@
  * the extension's `?slicc=leader&ext=…`), an explicit `?six`, and every
  * other origin (the extension's own pages, localhost, staging).
  *
- * Behind the `seven-default` flag, resolved as every six flag is: a local
- * override (while the flag is user-toggleable), then the worker's value,
- * then the bundled default. The check reads the cached `/api/flags` answer
- * first (`initFeatureFlagsFromRemoteCache`), then, because a new browser
- * usually has none, reads `/api/flags` once itself, without caching it, and
- * only after the profile check said "new"; a six profile never waits for it.
- * When that read fails or takes longer than
- * {@link SEVEN_DEFAULT_FLAGS_TIMEOUT_MS}, the cached answer or the bundled
- * default decides, as it would for any flag at boot.
+ * Behind the `seven-default` flag. The check reads it after
+ * `initFeatureFlagsFromRemoteCache`, as boot does: a local override (while
+ * the flag is user-toggleable), then the cached `/api/flags` answer, then the
+ * bundled default. A new browser usually has no cached answer, so when that
+ * reading says on, the check also reads `/api/flags` once itself, without
+ * caching it: the worker's "off" is the kill switch, and it has to reach a
+ * browser with no cache. When the reading says off, the check stops there
+ * and doesn't wait on the network, so while the flag is dark a new browser
+ * boots six without an extra round trip. The worker's "on" then reaches a
+ * browser only through the cache six's own boot writes, on a later load;
+ * turning the redirect on is the bundle's job, in the final release. The
+ * read happens only after the profile check said "new", so a six profile
+ * never waits for it either. When it fails or takes longer than
+ * {@link SEVEN_DEFAULT_FLAGS_TIMEOUT_MS}, the reading before it stands.
  */
 
 import {
@@ -305,16 +310,18 @@ export async function hasSixStores(deps: SevenDefaultDeps): Promise<boolean | nu
  * Read `seven-default` for a new browser. Boot hasn't read the flags yet
  * (`setupFeatureFlagsForPage` runs after this check and reads them again), so
  * this does what that step does for the `standalone` float, the float every
- * page this check redirects boots as: adopt the cached `/api/flags` answer,
- * then a fresh one. The fresh one is read without being cached (no write
- * before the redirect), and when it doesn't come the cache or the bundled
- * default stands.
+ * page this check redirects boots as: it adopts the cached `/api/flags`
+ * answer. Only when the flag is on after that does it read `/api/flags`
+ * itself, so the worker's "off" can still stop the redirect. The fresh
+ * answer isn't cached (no write before the redirect), and when it doesn't
+ * come the reading before it stands.
  */
 export async function isSevenDefaultOn(
   win: SevenDefaultWindow,
   deps: SevenDefaultDeps
 ): Promise<boolean> {
   initFeatureFlagsFromRemoteCache('standalone', win.localStorage ?? null);
+  if (!isFeatureEnabled('seven-default')) return false;
   const url = new URL('/api/flags', win.location.origin);
   url.searchParams.set('float', 'standalone');
   const central = await fetchCentralFeatureFlags(
@@ -326,7 +333,12 @@ export async function isSevenDefaultOn(
   return isFeatureEnabled('seven-default');
 }
 
-/** `/7/` with the page's query and fragment. */
+/**
+ * `/7/` with the page's query and fragment. Not the path: seven's BIOS is the
+ * one page at `/7/`, and a six route under it (`/7/some/route`) is a missing
+ * BIOS file, not a page. The sliccy-ai worker does the same for `/7?x` and
+ * `/os/…` documents.
+ */
 export function sevenUrlFor(
   location: Pick<SevenDefaultWindow['location'], 'search' | 'hash'>
 ): string {
