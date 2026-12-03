@@ -96,10 +96,11 @@ final class SliccstartRetiredViewTests: XCTestCase {
             await Task.yield()
         }
         XCTAssertEqual(installing.offer.installStatus, Self.downloading)
-        installSuspends = false
         try await body(("retired-installing", installing, []))
         installing.offer.cancelInstallation()
         await task.value
+        // Only now: the suspended install may still be about to read it.
+        installSuspends = false
         try await body(("retired-not-installed", installing, []))
 
         installResult = .failure(SliccyInstallError.invalidDownload)
