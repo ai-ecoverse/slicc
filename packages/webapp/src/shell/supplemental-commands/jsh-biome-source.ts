@@ -12,7 +12,7 @@
  * This module has NO imports on purpose: it is the single source of truth
  * for the wrap/unwrap/span-shift semantics that both the in-app `biome`
  * command (`biome-command.ts`, WASM path) and the standalone `biome-jsh`
- * CLI (`packages/dev-tools/biome-jsh/`, binary path) rely on. The CLI ships
+ * CLI (`biome-jsh/` in ai-ecoverse/slicc-jsh, binary path) rely on. The CLI ships
  * a byte-aligned plain-JS mirror (`jsh-biome-source.mjs`) so it stays
  * self-contained and publishable without a `@slicc/*` dependency; keep the
  * two in sync when either changes.
