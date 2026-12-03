@@ -122,16 +122,17 @@ package_without_deploy() {
   dry_run_bundle "hub" "$WRANGLER_CONFIG"
   dry_run_bundle "preview" "$PREVIEW_WRANGLER_CONFIG"
   package_hub_bundle "$1"
-  exit 0
 }
 
 if [ "$WORKER_DEPLOY" = "off" ]; then
   package_without_deploy "off" "SLICC_WORKER_DEPLOY=off"
+  exit 0
 fi
 
 WORKER_GATE="$(node packages/dev-tools/tools/release-native.mjs --gate=worker --last="${SLICC_LAST_RELEASE_TAG:-}")"
 if [ "$WORKER_GATE" = "skip" ]; then
   package_without_deploy "skip" "no worker/UI-relevant changes"
+  exit 0
 fi
 if [ "$WORKER_GATE" != "deploy" ]; then
   echo "[publish-worker] Unexpected worker gate result: $WORKER_GATE" >&2

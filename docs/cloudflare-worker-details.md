@@ -382,8 +382,9 @@ name, `slicc-tray-hub` (upgrade plan W2).
 **Where it comes from.** `scripts/publish-worker.sh` (release `publishCmd`) runs each
 `wrangler deploy` with `--outdir` and `WRANGLER_OUTPUT_FILE_PATH` into one work dir, then
 calls `packages/dev-tools/tools/release-hub-bundle.mjs`. The files are the bytes wrangler
-uploaded. The root build's `packages/cloudflare-worker/dist/` is not used: it is built
-before `release-native.mjs` stamps `src/known-good-macos.json`, which the hub inlines.
+uploaded. The root build's Worker output (`npm run build -w @slicc/cloudflare-worker`) is
+not used: it is built before `release-native.mjs` stamps `src/known-good-macos.json`,
+which the hub inlines.
 
 - `gate: "deploy"`: both Workers deployed; the bundles come from those deploys.
 - `gate: "skip"` (no worker/UI-relevant change) and `gate: "off"`
