@@ -122,6 +122,12 @@ describe('feature flag registry', () => {
         defaultValue: 'off',
         userToggleable: true,
       }),
+      expect.objectContaining({
+        // Read by Sliccstart, not the webapp; registered for lint:dead-flags.
+        id: 'sliccstart-auto-install-sliccy',
+        defaultValue: 'on',
+        userToggleable: false,
+      }),
     ]);
     expect(listFlags()[0]).not.toHaveProperty('overridableFloats');
     expect(listFlags()[2]).not.toHaveProperty('floatDefaults');
@@ -287,6 +293,7 @@ describe('feature flag registry', () => {
       'seven-banner': 'on',
       'seven-default': 'off',
       'seven-required': 'off',
+      'sliccstart-auto-install-sliccy': 'on',
     });
     expect(
       resolveFlags(
@@ -306,6 +313,7 @@ describe('feature flag registry', () => {
       'seven-banner': 'on',
       'seven-default': 'off',
       'seven-required': 'off',
+      'sliccstart-auto-install-sliccy': 'on',
     });
   });
 

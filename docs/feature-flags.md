@@ -86,3 +86,11 @@ SLICC 6 stops taking new prompts until the profile moves to SLICC 7 (slicc-7-upg
 - **Exempt by float, whatever the flag says** (plan decision 4): `hosted-leader` (cloud-core's headless leader and the GitHub workflow float, both `node-server --hosted`, which opens `?runtime=hosted-leader`) and `cherry` (`?cherry=1`, a follower with no kernel; its leader is a cloud cone). The extension side panel is a Cherry follower too, but of www's leader tab, so that leader refuses it.
 
 It merges dark: off in the bundle and in production `FEATURE_FLAGS`, on in staging, and `userToggleable`, so QA can turn it on per browser in production with `flags set seven-required on` and a reload (a local override outranks the remote value; the kernel follows at once, the card after the reload). The final six release flips it on: `defaultValue: 'on'` and `userToggleable: false` in `core/feature-flags.ts`, and `"seven-required": "on"` in the production `base` of `packages/cloudflare-worker/wrangler.jsonc`. After that, a `"seven-required": "off"` `base` entry in the hub's `FEATURE_FLAGS` turns it back off for every open tab at its next central refresh.
+
+## `sliccstart-auto-install-sliccy`
+
+Read by the final Sliccstart, not by the webapp: `packages/swift-launcher/Sliccstart/Models/RemoteFeatureFlags.swift` fetches `GET /api/flags` (no float, so the `base` profile) and reads this key. It is registered here only because `lint:dead-flags` requires every worker `FEATURE_FLAGS` key to name a registry id, hence its `unused-flag-ok` waiver and `userToggleable: false` (a browser-local override cannot reach Sliccstart).
+
+While it is on, Sliccstart installs Sliccy automatically on supported Macs. A value outside `on`/`1`/`true` pauses the automatic installation; the window then offers the manual `www.sliccy.ai/download/sliccy.dmg` download, and re-reads the flag whenever Sliccstart becomes active. Anything unclear (offline, an HTTP error, a bad body, a missing key) counts as ON, Sliccstart's bundled default.
+
+Production `FEATURE_FLAGS` holds it `"off"` and staging `"on"` until the final six release turns production on. After the archive, the hub in sliccy-ai serves `/api/flags`, so the switch stays available there.

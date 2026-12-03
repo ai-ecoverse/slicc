@@ -77,7 +77,12 @@
         // SLICC 6 refuses new prompts until the profile moves to SLICC 7
         // (slicc-7-upgrade plan W1 item 2). DARK in production until the final
         // six release flips this to "on"; staging below runs it "on".
-        "seven-required": "off"
+        "seven-required": "off",
+        // Read by Sliccstart, not the webapp (RemoteFeatureFlags.swift): "off"
+        // pauses the final Sliccstart's automatic Sliccy install. Its bundled
+        // default is ON, so a Sliccstart that cannot read this installs. Off
+        // in production until the final release flips it on (12-09).
+        "sliccstart-auto-install-sliccy": "off"
       },
       "floats": {
         "standalone": {},
@@ -178,7 +183,9 @@
             // On here while production's `base` keeps it dark until the final release.
             "seven-default": "on",
             // On in staging so QA exercises the gate; production stays dark.
-            "seven-required": "on"
+            "seven-required": "on",
+            // On in staging for QA; production stays off until 12-09.
+            "sliccstart-auto-install-sliccy": "on"
           },
           "floats": {
             "standalone": {},
