@@ -259,13 +259,16 @@ private enum Snapshot {
         let root =
             view
             .environment(\.colorScheme, scheme)
+            // As the user sees it: the front window, so prominent buttons
+            // carry the accent color instead of the inactive gray.
+            .environment(\.controlActiveState, .key)
             .background(Color(nsColor: .windowBackgroundColor))
         var shots: [(String, Data)] = []
 
         _ = NSApplication.shared
         let host = NSHostingView(rootView: root)
         host.appearance = NSAppearance(named: appearance)
-        let window = NSWindow(
+        let window = KeyPreviewWindow(
             contentRect: NSRect(x: -10_000, y: -10_000, width: width, height: 600),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
@@ -279,6 +282,8 @@ private enum Snapshot {
         let fitted = host.fittingSize
         window.setContentSize(NSSize(width: width, height: max(fitted.height, 120)))
         window.orderFrontRegardless()
+        NotificationCenter.default.post(name: NSWindow.didBecomeMainNotification, object: window)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
         host.layoutSubtreeIfNeeded()
         // Let SwiftUI commit a frame before it is read back.
         try? await Task.sleep(nanoseconds: 300_000_000)
@@ -311,4 +316,13 @@ private enum Snapshot {
         guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) else { return nil }
         return bitmap.representation(using: .png, properties: [:])
     }
+}
+
+/// A test process is never the active app, so its windows are never key and
+/// AppKit draws them inactive. The screenshots show the window as it is used.
+private final class KeyPreviewWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
 }
