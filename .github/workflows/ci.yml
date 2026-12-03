@@ -2074,6 +2074,9 @@ jobs:
           # the real installer on it (hash, signature, Gatekeeper, arm64), so
           # the pin is proven installable before merge.
           SLICCSTART_VERIFY_PINNED_SLICCY: '1'
+          # SliccstartRetiredViewTests writes the retired window's faces here,
+          # light and dark, for review without running a locally built app.
+          SLICCSTART_SNAPSHOT_DIR: ${{ github.workspace }}/packages/swift-launcher/.build/screenshots
         run: |
           ./packages/dev-tools/tools/swift-coverage-check.sh \
             packages/swift-launcher SliccstartPackageTests
@@ -2083,6 +2086,13 @@ jobs:
         with:
           name: coverage-swift-launcher
           path: packages/swift-launcher/.build/coverage/
+          if-no-files-found: ignore
+      - name: Upload Sliccstart screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sliccstart-screenshots
+          path: packages/swift-launcher/.build/screenshots/
           if-no-files-found: ignore
       # UpdateCheckIntegrationTests hits the real GitHub API, so this suite is the
       # repo's most plausible native flake source; the xUnit report records which
@@ -2112,6 +2122,22 @@ jobs:
         with:
           name: Sliccstart-${{ github.event.pull_request.number || github.run_id }}-unsigned
           path: packages/swift-launcher/build/Sliccstart.app
+          if-no-files-found: error
+      # The artifact above is zipped by the action, which drops the executable
+      # bits and the framework symlinks, so the app it holds does not launch.
+      # `ditto` keeps both; uploaded as-is (`archive: false`) so QA can unzip
+      # and run the PR's unsigned build.
+      - name: Zip runnable Sliccstart.app (unsigned, for QA)
+        env:
+          BUILD_ID: ${{ github.event.pull_request.number || github.run_id }}
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent packages/swift-launcher/build/Sliccstart.app \
+            "$RUNNER_TEMP/Sliccstart-$BUILD_ID-unsigned-runnable.zip"
+      - name: Upload runnable Sliccstart.app zip (unsigned, for QA)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/Sliccstart-${{ github.event.pull_request.number || github.run_id }}-unsigned-runnable.zip
+          archive: false
           if-no-files-found: error
       - name: Install Periphery
         run: brew install periphery
