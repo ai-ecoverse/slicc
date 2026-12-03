@@ -490,6 +490,10 @@ packages, shared worker dependencies, root package metadata, or hosted e2b templ
 inputs deploy both workers and run the live smoke tests. First releases always deploy;
 releases with only unrelated changes refresh the R2 archive and exit before the template
 push, secret writes, both `wrangler deploy` calls, and deployed smoke tests.
+`SLICC_WORKER_DEPLOY=off` (default `on`) takes that same no-deploy path on every release.
+Every path, deployed or not, ends by packaging `slicc-tray-hub-<version>.tgz` (the deployed
+or dry-run bundles, both configs and `dist/ui`) for sliccy-ai:
+[docs § Hub bundle release asset](../../../docs/cloudflare-worker-details.md#hub-bundle-asset).
 
 The merge-blocking staging path in `.github/workflows/ci.yml` deploys the hub, runs the
 live smoke suite, and deploys the preview Worker for every trusted pull request (forks
