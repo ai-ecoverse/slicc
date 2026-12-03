@@ -17,7 +17,8 @@ export type FeatureFlagId =
   | 'memory-v2'
   | 'live-model-catalog'
   | 'no-default-skills'
-  | 'seven-banner';
+  | 'seven-banner'
+  | 'seven-default';
 export type FeatureFlagValues = Partial<Record<FeatureFlagId, string>>;
 
 export interface FeatureFlagDefinition {
@@ -154,6 +155,24 @@ const FEATURE_FLAGS: readonly FeatureFlagDefinition[] = Object.freeze([
     defaultValue: 'on',
     userToggleable: true,
     since: '2026-11-13',
+  }),
+  Object.freeze({
+    id: 'seven-default',
+    label: 'SLICC 7 for new browsers',
+    description:
+      'On the hosted site, send a browser with no SLICC 6 profile to SLICC 7 at /7/. A browser that already has a SLICC 6 profile stays.',
+    // Read once, at boot, by `ui/boot/seven-default.ts`, and only for a browser
+    // with no six profile. Dark until the final six release (upgrade plan rev 5,
+    // "Cutover order"): off in the bundle and in production's `FEATURE_FLAGS`,
+    // on in staging's, and user-toggleable so QA can turn it on in a fresh
+    // browser on www (a local override outranks the worker). The final release
+    // sets `defaultValue: 'on'`, `userToggleable: false`, and production's
+    // `FEATURE_FLAGS` to "on"; after that, production's "off" is the kill switch.
+    // A new browser whose reading (override, cache, bundle) is off never waits
+    // on `/api/flags`, so the worker's "on" alone doesn't send it: flip the bundle.
+    defaultValue: 'off',
+    userToggleable: true,
+    since: '2026-12-03',
   }),
 ]);
 

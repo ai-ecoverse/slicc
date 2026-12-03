@@ -40,3 +40,38 @@ The override is stored in the page's localStorage (`slicc_feature_flags`). From 
 On by default. While it is on, the leader shell shows the "SLICC 7 is here. **Try the upgrade** · **Export your profile**" banner between the nav and the shell (`packages/webapp/src/ui/wc/wc-seven-banner.ts`). **Try the upgrade** opens `https://www.sliccy.ai/7/`: in the same tab on www, where seven moves the profile in place, and in a new tab anywhere else. A dismissal is remembered per origin (`slicc-seven-upgrade-banner-dismissed`). Settings → **Export for SLICC 7…** and the `export-profile` command work whether the flag is on or off.
 
 Hide it locally with `flags set seven-banner off` and a reload. To hide it for everyone, add `"seven-banner": "off"` to the worker's `FEATURE_FLAGS` `base`. Open tabs follow that change at their next central refresh (`FEATURE_FLAGS_REFRESH_INTERVAL_MS`): the banner appears when the flag turns on and goes away when it turns off, without counting as a dismissal.
+
+## `seven-default`
+
+Sends a new browser on `www.sliccy.ai` to SLICC 7 (SLICC 7 upgrade plan, W1 item 1). `ui/main.ts` runs it right after the step-aside to `/os/` and before anything else six does: a browser with no six profile goes to `/7/` with `location.replace`, keeping the query and the fragment (`ui/boot/seven-default.ts`).
+
+"No six profile" means all three of these are true:
+
+- OPFS has no `/slicc-fs` (the kernel VFS) and no `/slicc-fs-global` (the global VFS).
+- IndexedDB has no `slicc-fs` (the VFS before OPFS) and none of the databases six opens (`slicc-groups`, `slicc-work-units`, `agent-sessions`, `browser-coding-agent`, `slicc-mount-table`, `slicc-mount-cache`, `slicc-pending-mount`, `slicc-realm-ca`).
+- localStorage has none of the keys six writes (`SIX_LOCAL_STORAGE_KEYS` and `SIX_LOCAL_STORAGE_KEY_PREFIXES`). Seven's keys on the same origin (`slicc-os.*`, `slicc-ui.*`, `slicc-bios.*` and the rest) don't count, and neither do the flag keys (`slicc_feature_flags`, `slicc_feature_flags_remote:<float>`).
+
+The check only reads. It lists IndexedDB with `indexedDB.databases()` and never calls `open`, which would create the database. It asks OPFS for each directory without `create: true`, and it writes no key. Where a store can't be read (no `indexedDB.databases()`, as in Firefox before 126; OPFS refused, as in a Firefox private window; storage blocked), the browser stays on six. So does a page whose stores take longer than a second to answer.
+
+These are never redirected, whatever the profile:
+
+- tray links: `/join/…`, `/controller/…`, `/tray/…` and `?tray=`;
+- Electron: `/electron` and `?runtime=electron-overlay`;
+- Cherry: `?cherry`;
+- cloud: `?runtime=hosted-leader` (cloud-core's headless leaders) and `?connect=1` (the `/cloud` dashboard's provider login);
+- six's launchers: `?bridge`, `?bridgeToken` and `?role` (the CLI and Sliccstart), and `?slicc=leader&ext=…` (the extension's leader tab);
+- `?six`, the way to stay on six in a new browser;
+- seven's own `/7/` and `/os/`, so a routing mistake can't loop;
+- every other origin: the extension's pages, localhost, staging.
+
+**Reading the flag.** The check adopts the cached `/api/flags` answer first, as boot does (`initFeatureFlagsFromRemoteCache`), and resolves the flag from that: a local override while the flag is user-toggleable, then the cached answer, then the bundled default. If that says off, the browser stays on six and nothing waits on the network. If it says on, the check reads `/api/flags?float=standalone` once itself, without caching the answer, because a new browser usually has no cache and the worker's `"off"` has to reach it. So the worker's `"off"` reaches a new browser at once, and its `"on"` only through the cache six's own boot writes, on a later load. Turning the redirect on is the bundle's job. It reads only after the profile check found nothing, so a six profile never waits on it. When the read fails or takes longer than 2 s, the reading before it stands.
+
+**Dark until the final release** (upgrade plan rev 5, "Cutover order"). The bundled default is off, production's `FEATURE_FLAGS` `base` is `"off"` and staging's is `"on"`. Staging's origin isn't www, so the redirect itself only runs on www. While the bundle says off, a new browser on www boots six exactly as before, with no `/api/flags` round trip in front of it. The flag is user-toggleable meanwhile, so QA can turn it on in a fresh browser on www without booting six, which would create a profile. Open `https://www.sliccy.ai/api/flags` and run this in the DevTools console:
+
+```js
+localStorage.setItem('slicc_feature_flags', JSON.stringify({ 'seven-default': 'on' }));
+```
+
+Then open `https://www.sliccy.ai/`: it goes to `/7/`. A local override outranks the worker's `"off"`.
+
+The final six release turns it on in three places: `defaultValue: 'on'` and `userToggleable: false` in `core/feature-flags.ts`, and `"seven-default": "on"` in production's `FEATURE_FLAGS` `base`. After that, `"seven-default": "off"` there is the kill switch: a new browser whose `/api/flags` read answers within 2 s stays on six; one whose read fails still follows the bundled `on`.

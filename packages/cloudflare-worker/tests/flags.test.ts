@@ -137,3 +137,29 @@ describe('graduated flags in wrangler.jsonc', () => {
     for (const value of values) expect(value).toBe('on');
   });
 });
+
+/**
+ * `seven-default` sends new browsers on www to SLICC 7. It merges dark (SLICC 7
+ * upgrade plan rev 5, "Cutover order"): off in production's `base`, on in
+ * staging's, until the final six release turns production on. Every merge to
+ * main deploys production, so a stray "on" here would go live at once.
+ */
+describe('seven-default in wrangler.jsonc', () => {
+  const wrangler = readFileSync(
+    fileURLToPath(new URL('../wrangler.jsonc', import.meta.url).href),
+    'utf-8'
+  );
+  const staging = wrangler.indexOf('"staging": {');
+  const entries = [...wrangler.matchAll(/"seven-default":\s*"([^"]*)"/g)].map((match) => ({
+    env: (match.index ?? 0) < staging ? 'production' : 'staging',
+    value: match[1],
+  }));
+
+  it('is off in production and on in staging', () => {
+    expect(staging).toBeGreaterThan(-1);
+    expect(entries).toEqual([
+      { env: 'production', value: 'off' },
+      { env: 'staging', value: 'on' },
+    ]);
+  });
+});
