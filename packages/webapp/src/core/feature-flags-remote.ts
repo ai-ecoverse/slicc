@@ -46,7 +46,7 @@ export async function refreshFeatureFlagsFromRemote(
   try {
     const url = new URL('/api/flags', `${options.workerBaseUrl.replace(/\/+$/, '')}/`);
     url.searchParams.set('float', float);
-    const flags = await fetchFlags(
+    const flags = await fetchCentralFeatureFlags(
       url.toString(),
       options.fetchImpl ?? fetch,
       options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS
@@ -66,7 +66,12 @@ export async function refreshFeatureFlagsFromRemote(
   }
 }
 
-async function fetchFlags(
+/**
+ * One `GET /api/flags` read: the `flags` map, or null when the request fails,
+ * answers non-2xx or malformed, or takes longer than `timeoutMs`. Never
+ * rejects and never writes the cache; `refreshFeatureFlagsFromRemote` does.
+ */
+export async function fetchCentralFeatureFlags(
   url: string,
   fetchImpl: typeof fetch,
   timeoutMs: number

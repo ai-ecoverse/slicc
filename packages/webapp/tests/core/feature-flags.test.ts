@@ -107,6 +107,13 @@ describe('feature flag registry', () => {
         defaultValue: 'on',
         userToggleable: true,
       }),
+      // Dark until the final six release, which sets 'on' and `userToggleable: false`.
+      expect.objectContaining({
+        id: 'seven-default',
+        label: 'SLICC 7 for new browsers',
+        defaultValue: 'off',
+        userToggleable: true,
+      }),
     ]);
     expect(listFlags()[0]).not.toHaveProperty('overridableFloats');
     expect(listFlags()[2]).not.toHaveProperty('floatDefaults');
@@ -270,6 +277,7 @@ describe('feature flag registry', () => {
       'live-model-catalog': 'on',
       'no-default-skills': 'off',
       'seven-banner': 'on',
+      'seven-default': 'off',
     });
     expect(
       resolveFlags(
@@ -287,6 +295,7 @@ describe('feature flag registry', () => {
       'live-model-catalog': 'on',
       'no-default-skills': 'off',
       'seven-banner': 'on',
+      'seven-default': 'off',
     });
   });
 
