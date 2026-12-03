@@ -108,23 +108,26 @@ final class SettingsViewRenderTests: XCTestCase {
 
     // MARK: - Startup
 
-    func testStartupTabRevealsTheDefaultBrowserSectionOnlyWithAutoLaunchOn() {
-        // The role is only offered alongside auto-launch: as the default
-        // browser Sliccstart hands every link to the leader, which has to be
-        // running for the link to have anywhere to go.
-        UserDefaults.standard.set(false, forKey: StartupPreference.enabledKey)
-        let off = ViewHosting.digest(
-            of: StartupSettingsView(fileProviderCoordinator: FileProviderCoordinator()),
-            width: 480,
-            height: 420
-        )
-        UserDefaults.standard.set(true, forKey: StartupPreference.enabledKey)
-        let on = ViewHosting.digest(
-            of: StartupSettingsView(fileProviderCoordinator: FileProviderCoordinator()),
-            width: 480,
-            height: 420
-        )
-        XCTAssertNotEqual(off, on)
+    func testTheStartupTabNoLongerOffersToTakeTheDefaultBrowserRole() {
+        // Retired: the section only explains where links go while Sliccstart
+        // still holds the role; it never offers to claim it.
+        XCTAssertFalse(StartupSettingsView.showsDefaultBrowserSection(isDefaultBrowser: false))
+        XCTAssertTrue(StartupSettingsView.showsDefaultBrowserSection(isDefaultBrowser: true))
+        XCTAssertTrue(StartupSettingsView.defaultBrowserCaption.contains("Sliccy"))
+        XCTAssertTrue(StartupSettingsView.defaultBrowserCaption.contains("Chrome"))
+        XCTAssertTrue(StartupSettingsView.retiredLaunchCaption.contains("no longer starts a browser"))
+        // The stored auto-launch preference is kept, disabled, so both values
+        // still render.
+        for enabled in [false, true] {
+            UserDefaults.standard.set(enabled, forKey: StartupPreference.enabledKey)
+            XCTAssertFalse(
+                ViewHosting.digest(
+                    of: StartupSettingsView(fileProviderCoordinator: FileProviderCoordinator()),
+                    width: 480,
+                    height: 420
+                ).isEmpty
+            )
+        }
     }
 
     func testStartupTabReflectsTheFinderIntegrationToggle() {

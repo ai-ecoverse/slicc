@@ -105,7 +105,10 @@ final class SliccProcessLaunchPathTests: XCTestCase {
             trayStatusProbe: TrayStatusProbe { _ in
                 throw URLError(.cannotConnectToHost)
             },
-            spawnServices: recorder.services()
+            spawnServices: recorder.services(),
+            // The launch paths under test; the final build refuses them (see
+            // `SliccstartRetirementTests`).
+            sessionPolicy: .accepting
         )
     }
 
