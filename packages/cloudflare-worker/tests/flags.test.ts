@@ -163,3 +163,42 @@ describe('seven-default in wrangler.jsonc', () => {
     ]);
   });
 });
+
+/**
+ * `seven-required` merges DARK (slicc-7-upgrade plan, Cutover order): every
+ * merge to main deploys production, so production serves "off" until the final
+ * six release flips it, while staging serves "on" for QA. A `base` value
+ * outranks the bundled default, so these two entries are what each env runs.
+ */
+describe('seven-required in wrangler.jsonc', () => {
+  // Whole-line comments only (this file has no trailing ones); `//` inside a
+  // string such as `chrome-extension://` is never at the start of a line.
+  const parsed = JSON.parse(
+    readFileSync(fileURLToPath(new URL('../wrangler.jsonc', import.meta.url).href), 'utf-8')
+      .split('\n')
+      .filter((line) => !/^\s*\/\//.test(line))
+      .join('\n')
+  ) as {
+    vars: { FEATURE_FLAGS: unknown };
+    env: { staging: { vars: { FEATURE_FLAGS: unknown } } };
+  };
+
+  const served = async (config: unknown, float: string): Promise<Record<string, string>> => {
+    const response = await handleWorkerRequest(
+      new Request(`https://www.sliccy.ai/api/flags?float=${float}`),
+      makeEnv({ FEATURE_FLAGS: config })
+    );
+    return ((await response.json()) as { flags: Record<string, string> }).flags;
+  };
+
+  it('serves off in production, for every float', async () => {
+    for (const float of ['standalone', 'cherry', 'hosted-leader']) {
+      expect((await served(parsed.vars.FEATURE_FLAGS, float))['seven-required']).toBe('off');
+    }
+  });
+
+  it('serves on in staging', async () => {
+    const staging = parsed.env.staging.vars.FEATURE_FLAGS;
+    expect((await served(staging, 'standalone'))['seven-required']).toBe('on');
+  });
+});

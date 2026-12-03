@@ -27,6 +27,8 @@
  * never towards a wrong one.
  */
 
+import { SEVEN_REQUIRED_REJECT_CODE, type UserMessageRejectCode } from '@slicc/shared-ts';
+
 /** How long a sent prompt may go without any reaction before the hint. */
 export const FOLLOWER_PROMPT_SILENCE_MS = 30_000;
 
@@ -54,6 +56,33 @@ export function promptRejectedNote(error: string | undefined): string {
     : '_The leader got that message but could not start it._';
 }
 
+/**
+ * The note for a prompt a SLICC 6 leader refused because it requires SLICC 7
+ * (`user_message_ack.code: 'seven-required'`). Retrying cannot help, so it
+ * says who has to act and where.
+ */
+export const SEVEN_REQUIRED_NOTE =
+  '_The leader is SLICC 6, which no longer takes new prompts. Open SLICC on the computer that runs it and choose **Upgrade to SLICC 7**. Its chats and files stay readable here._';
+
+/** The side-panel variant of {@link SEVEN_REQUIRED_NOTE}: the leader is the pinned SLICC tab. */
+export const SEVEN_REQUIRED_NOTE_SIDE_PANEL =
+  '_SLICC 6 no longer takes new prompts. **Bring leader to front** in the avatar menu and choose **Upgrade to SLICC 7** there._';
+
+/**
+ * The note a follower posts for a refused prompt: the typed one when the
+ * leader sent a code this build knows, else the leader's own reason.
+ */
+export function promptRefusalNote(
+  error: string | undefined,
+  code: UserMessageRejectCode | undefined,
+  sidePanel: boolean
+): string {
+  if (code === SEVEN_REQUIRED_REJECT_CODE) {
+    return sidePanel ? SEVEN_REQUIRED_NOTE_SIDE_PANEL : SEVEN_REQUIRED_NOTE;
+  }
+  return promptRejectedNote(error);
+}
+
 /** The silence note for one mount: whether the prompt was echoed, and where it runs. */
 export function promptSilenceNote(received: boolean, sidePanel: boolean): string {
   if (received) {
@@ -68,6 +97,7 @@ export interface FollowerPromptAck {
   scoopJid: string;
   state: 'accepted' | 'rejected';
   error?: string;
+  code?: UserMessageRejectCode;
 }
 
 export interface FollowerPromptWatchDeps {
@@ -80,7 +110,7 @@ export interface FollowerPromptWatchDeps {
    * The leader refused a prompt. `unitId` is the unit the ack names, else the
    * unit the watch was armed for; `null` when neither is known.
    */
-  onRejected?(unitId: string | null, error: string | undefined): void;
+  onRejected?(unitId: string | null, error: string | undefined, code?: UserMessageRejectCode): void;
   silenceMs?: number;
 }
 
@@ -135,7 +165,10 @@ export class FollowerPromptWatch {
     }
     const unitId = named ?? this.#unitId;
     this.noteLeaderActivity(named);
-    this.deps.onRejected?.(unitId, ack.error);
+    // The code rides along only when the leader sent one, so an uncoded
+    // refusal reports exactly as it did before typed refusals existed.
+    if (ack.code) this.deps.onRejected?.(unitId, ack.error, ack.code);
+    else this.deps.onRejected?.(unitId, ack.error);
   }
 
   /**

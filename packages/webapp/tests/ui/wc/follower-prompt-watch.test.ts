@@ -6,8 +6,11 @@ import {
   PROMPT_RECEIVED_SILENCE_NOTE_SIDE_PANEL,
   PROMPT_SILENCE_NOTE,
   PROMPT_SILENCE_NOTE_SIDE_PANEL,
+  promptRefusalNote,
   promptRejectedNote,
   promptSilenceNote,
+  SEVEN_REQUIRED_NOTE,
+  SEVEN_REQUIRED_NOTE_SIDE_PANEL,
 } from '../../../src/ui/wc/follower-prompt-watch.js';
 
 describe('FollowerPromptWatch', () => {
@@ -191,6 +194,35 @@ describe('FollowerPromptWatch', () => {
     // The side panel keeps pointing at the one-click fix either way.
     expect(PROMPT_SILENCE_NOTE_SIDE_PANEL).toContain('Bring leader to front');
     expect(PROMPT_RECEIVED_SILENCE_NOTE_SIDE_PANEL).toContain('Bring leader to front');
+  });
+
+  it('reports a typed refusal code with the rejection', () => {
+    watch.noteSent('cone_1', 'm1');
+    watch.noteAck({
+      messageId: 'm1',
+      scoopJid: 'cone_1',
+      state: 'rejected',
+      error: 'SLICC 6 no longer takes new prompts.',
+      code: 'seven-required',
+    });
+    expect(onRejected).toHaveBeenCalledWith(
+      'cone_1',
+      'SLICC 6 no longer takes new prompts.',
+      'seven-required'
+    );
+  });
+
+  it('picks the seven note for a seven-required refusal, else the leader error', () => {
+    expect(promptRefusalNote('x', 'seven-required', false)).toBe(SEVEN_REQUIRED_NOTE);
+    expect(promptRefusalNote('x', 'seven-required', true)).toBe(SEVEN_REQUIRED_NOTE_SIDE_PANEL);
+    expect(SEVEN_REQUIRED_NOTE).toContain('Upgrade to SLICC 7');
+    expect(SEVEN_REQUIRED_NOTE_SIDE_PANEL).toContain('Bring leader to front');
+    expect(promptRefusalNote('kernel gone', undefined, false)).toBe(
+      promptRejectedNote('kernel gone')
+    );
+    expect(promptRefusalNote('kernel gone', undefined, true)).toBe(
+      promptRejectedNote('kernel gone')
+    );
   });
 
   it('the rejected note carries the leader error when there is one', () => {

@@ -11,6 +11,7 @@
 import { createLogger } from '../base/logger.js';
 import type { MessageAttachment } from '../core/attachments.js';
 import type { CompactionFailureClass, CompactionState } from '../core/context-compaction.js';
+import { TurnRefusedError, turnRefusalCodeOf } from '../core/seven-required.js';
 import type { LocalVfsClient } from '../kernel/local-vfs-client.js';
 import type {
   AgentEventMsg,
@@ -1698,8 +1699,15 @@ export class OffscreenClient implements KernelClientFacade {
   private handleUserMessageAck(msg: UserMessageAckMsg): void {
     const pending = this.pendingUserMessageAcks.get(msg.requestId);
     if (!pending) return;
-    if (msg.ok) pending.resolve();
-    else pending.reject(new Error(msg.error?.trim() || 'the kernel refused the message'));
+    if (msg.ok) {
+      pending.resolve();
+      return;
+    }
+    const reason = msg.error?.trim() || 'the kernel refused the message';
+    // A typed refusal keeps its code, so the tray leader can forward it to the
+    // follower that sent the prompt (`user_message_ack.code`).
+    const code = turnRefusalCodeOf(msg);
+    pending.reject(code ? new TurnRefusedError(reason, code) : new Error(reason));
   }
 
   private handleScoopList(msg: ScoopListMsg): void {

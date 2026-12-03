@@ -9,6 +9,7 @@
 
 import type { SliccFloatbar } from '@slicc/webcomponents';
 import type { BrowserAPI, CDPTransport } from '../../cdp/index.js';
+import { sevenRequiredRefusal, turnRefusalCodeOf } from '../../core/seven-required.js';
 import { type PanelRpcPushMsg, panelRpcChannelName } from '../../kernel/panel-rpc.js';
 import {
   ABORT_CONFIRM_BOUND_MS,
@@ -107,7 +108,7 @@ import { createWorkUnitAgentHandle } from '../work-unit-client/agent-handle.js';
 import { RemoteWorkUnitClient } from '../work-unit-client/remote.js';
 import {
   FollowerPromptWatch,
-  promptRejectedNote,
+  promptRefusalNote,
   promptSilenceNote,
 } from './follower-prompt-watch.js';
 import {
@@ -519,9 +520,9 @@ function watchedFollowerClient(
       if (unitId !== shownUnitId()) return;
       deps.getController()?.addAssistantMessage(promptSilenceNote(received, false));
     },
-    onRejected: (unitId, error) => {
+    onRejected: (unitId, error, code) => {
       if (unitId === null || unitId !== shownUnitId()) return;
-      deps.getController()?.addAssistantMessage(promptRejectedNote(error));
+      deps.getController()?.addAssistantMessage(promptRefusalNote(error, code, false));
     },
   });
   const workUnits = new RemoteWorkUnitClient({
@@ -964,7 +965,9 @@ function deliverFollowerMessage(
         (err: unknown): FollowerMessageOutcome => {
           const error = err instanceof Error ? err.message : String(err);
           deps.log.warn('follower message delivery failed', { error });
-          return { scoopJid: target, state: 'rejected', error };
+          // A typed refusal (`seven-required`) keeps its code on the wire.
+          const code = turnRefusalCodeOf(err);
+          return { scoopJid: target, state: 'rejected', error, ...(code ? { code } : {}) };
         }
       );
   } else {
@@ -1042,6 +1045,9 @@ export function createLeaderOptionsFactory(
     onSprinkleInstancesChanged: () => mirrorSprinkleInstances(state),
     onFollowerMessage: (text, messageId, attachments, options) =>
       deliverFollowerMessage(deps, state, text, messageId, attachments, options),
+    // `seven-required` (W1 item 2): every follower prompt is answered at once
+    // with the typed refusal; cloud-core's hosted leader is exempt.
+    refuseFollowerMessages: () => sevenRequiredRefusal(deps.runtimeMode),
     // Same routing as the message above: a follower's stop names the unit that
     // follower is looking at, not the one this leader is displaying.
     onFollowerAbort: (targetScoopJid): Promise<FollowerAbortOutcome> => {

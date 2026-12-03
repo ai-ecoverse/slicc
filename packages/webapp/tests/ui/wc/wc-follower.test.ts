@@ -647,6 +647,42 @@ describe('bootFollowerFloat', () => {
     await vi.waitFor(() => expect(textOf(app)).toContain('kernel went away'));
   });
 
+  it('shows the upgrade note, not the raw error, when a SLICC 6 leader requires SLICC 7', async () => {
+    const { bootFollowerFloat } = await import('../../../src/ui/wc/wc-follower.js');
+    const { SEVEN_REQUIRED_NOTE } = await import('../../../src/ui/wc/follower-prompt-watch.js');
+    const app = document.getElementById('app')!;
+    await bootFollowerFloat(app, bootLog(), 'follower');
+    const inputCard = app.querySelector('slicc-input-card')!;
+    const opts = startFollowerSpy.mock.calls[0]![0];
+    const sendMessage = vi.fn((..._args: unknown[]) => true);
+    (startFollowerSpy.mock.results[0]!.value as { currentSync: unknown }).currentSync = {
+      sendMessage,
+      selectScoop: vi.fn(),
+      stop: vi.fn(() => true),
+    };
+    opts.onConnectionChange?.(true);
+    opts.setChatAgent?.({ sendMessage: vi.fn(), onEvent: () => () => {}, stop: () => {} } as never);
+    opts.onSnapshot?.([], 'cone_1');
+    const textOf = (root: ParentNode): string =>
+      [...root.querySelectorAll('*')]
+        .map((el) => (el.shadowRoot ? textOf(el.shadowRoot) : '') + (el.textContent ?? ''))
+        .join(' ');
+
+    inputCard.dispatchEvent(new CustomEvent('submit', { detail: { value: 'hello' } }));
+    const id = sendMessage.mock.calls[0]?.[1];
+    expect(typeof id).toBe('string');
+    opts.onUserMessageAck?.({
+      messageId: id as string,
+      scoopJid: 'cone_1',
+      state: 'rejected',
+      error: 'raw leader text',
+      code: 'seven-required',
+    });
+    const note = SEVEN_REQUIRED_NOTE.replace(/[_*]/g, '').slice(0, 50);
+    await vi.waitFor(() => expect(textOf(app)).toContain(note));
+    expect(textOf(app)).not.toContain('raw leader text');
+  });
+
   it('ignores a late rejected ack for an older prompt so the second stays armed', async () => {
     const { bootFollowerFloat } = await import('../../../src/ui/wc/wc-follower.js');
     const { FOLLOWER_PROMPT_SILENCE_MS, PROMPT_SILENCE_NOTE, promptRejectedNote } = await import(

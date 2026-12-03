@@ -1,3 +1,4 @@
+import { SEVEN_REQUIRED_REJECT_CODE } from '@slicc/shared-ts';
 import { describe, expect, it, vi } from 'vitest';
 import type { Logger } from '../../../src/base/logger.js';
 import type { LeaderSyncContext } from '../../../src/scoops/tray-leader/context.js';
@@ -10,7 +11,10 @@ import {
   FollowerRegistry,
 } from '../../../src/scoops/tray-leader/follower-registry.js';
 import type { LeaderSyncManagerOptions } from '../../../src/scoops/tray-leader-sync.js';
-import type { FollowerToLeaderMessage } from '../../../src/scoops/tray-sync-protocol.js';
+import {
+  CHERRY_RUNTIME_TAG,
+  type FollowerToLeaderMessage,
+} from '../../../src/scoops/tray-sync-protocol.js';
 
 function createCollaborators(): FollowerDispatchCollaborators {
   return {
@@ -697,6 +701,79 @@ describe('FollowerDispatch', () => {
         )
       );
       expect(ackFrames(send)).toEqual([]);
+    });
+  });
+  describe('seven-required refusal', () => {
+    const refusal = {
+      error: 'SLICC 6 no longer takes new prompts.',
+      code: SEVEN_REQUIRED_REJECT_CODE,
+    } as const;
+    const frames = (send: ReturnType<typeof vi.fn>) => send.mock.calls.map(([frame]) => frame);
+
+    it.each([
+      ['a browser follower', 'slicc-standalone', 'standalone'],
+      ['the iOS app', 'slicc-ios', 'ios'],
+      ['the follow CLI', 'slicc-cli', 'cli'],
+      ['the extension side panel (a ui-only Cherry follower)', CHERRY_RUNTIME_TAG, 'cherry'],
+    ] as const)(
+      'answers %s at once with the typed ack, delivering nothing',
+      (_who, runtime, floatType) => {
+        const onFollowerMessage = vi.fn();
+        const { collaborators, dispatch, followers, send } = createHarness({
+          onFollowerMessage,
+          refuseFollowerMessages: () => refusal,
+        });
+        const follower = followers.followers.get('follower')!;
+        Object.assign(follower, { runtime, floatType, selectedScoopJid: 'cone_b' });
+
+        dispatch.dispatch('follower', { type: 'user_message', text: 'hi', messageId: 'm7' });
+
+        expect(frames(send)).toEqual([
+          {
+            type: 'user_message_ack',
+            messageId: 'm7',
+            scoopJid: 'cone_b',
+            state: 'rejected',
+            error: refusal.error,
+            code: SEVEN_REQUIRED_REJECT_CODE,
+          },
+        ]);
+        expect(onFollowerMessage).not.toHaveBeenCalled();
+        expect(collaborators.requesterTracker.noteFollowerUserMessage).not.toHaveBeenCalled();
+      }
+    );
+
+    it('refuses a biscotto before its message is put to the owner for review', () => {
+      const { collaborators, dispatch, followers, send } = createHarness({
+        refuseFollowerMessages: () => refusal,
+      });
+      Object.assign(followers.followers.get('follower')!, {
+        trust: 'biscotto',
+        biscotto: { id: 'b1', label: 'Guest' },
+      });
+      dispatch.dispatch('follower', { type: 'user_message', text: 'hi', messageId: 'm8' });
+      expect(collaborators.biscottoReview.submit).not.toHaveBeenCalled();
+      expect(frames(send)).toEqual([
+        expect.objectContaining({ type: 'user_message_ack', messageId: 'm8', scoopJid: '' }),
+      ]);
+    });
+
+    it('delivers as before when the leader takes prompts', async () => {
+      const onFollowerMessage = vi.fn(async () => ({
+        scoopJid: 'cone',
+        state: 'accepted' as const,
+      }));
+      const { dispatch, send } = createHarness({
+        onFollowerMessage,
+        refuseFollowerMessages: () => null,
+      });
+      dispatch.dispatch('follower', { type: 'user_message', text: 'hi', messageId: 'm9' });
+      expect(onFollowerMessage).toHaveBeenCalledOnce();
+      await vi.waitFor(() =>
+        expect(frames(send)).toEqual([
+          { type: 'user_message_ack', messageId: 'm9', scoopJid: 'cone', state: 'accepted' },
+        ])
+      );
     });
   });
 });

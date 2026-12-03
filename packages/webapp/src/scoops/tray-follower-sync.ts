@@ -8,7 +8,11 @@
  * `handleLeaderMessage` dispatcher.
  */
 
-import type { TranscriptExportProgress, TranscriptExportSelector } from '@slicc/shared-ts';
+import {
+  isUserMessageRejectCode,
+  type TranscriptExportProgress,
+  type TranscriptExportSelector,
+} from '@slicc/shared-ts';
 import { createLogger } from '../base/logger.js';
 import type { RemoteCDPTransport } from '../cdp/remote-cdp-transport.js';
 import type { AgentEvent, AgentHandle } from '../core/agent-types.js';
@@ -711,13 +715,19 @@ export class FollowerSyncManager implements AgentHandle {
     message: LeaderToFollowerMessage & { type: 'user_message_ack' }
   ): void {
     const { messageId, scoopJid, state, error } = message;
-    if (state === 'rejected') log.warn('Leader rejected a user message', { messageId, error });
-    else log.info('Leader accepted a user message', { messageId, scoopJid });
+    // Only a known code on a refusal: the wire value is the leader's claim, and
+    // a code this build does not know falls back to `error` like a legacy ack.
+    const code =
+      state === 'rejected' && isUserMessageRejectCode(message.code) ? message.code : undefined;
+    if (state === 'rejected') {
+      log.warn('Leader rejected a user message', { messageId, error, code });
+    } else log.info('Leader accepted a user message', { messageId, scoopJid });
     this.options.onUserMessageAck?.({
       messageId,
       scoopJid,
       state,
       ...(error !== undefined ? { error } : {}),
+      ...(code ? { code } : {}),
     });
   }
 

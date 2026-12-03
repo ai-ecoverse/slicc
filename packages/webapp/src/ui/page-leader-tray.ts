@@ -131,6 +131,7 @@ export interface StartPageLeaderTrayOptions {
   onSprinkleInstancesChanged?: LeaderSyncManagerOptions['onSprinkleInstancesChanged'];
   onForwardedLick?: (event: LickEvent, originBootstrapId: string) => void;
   onFollowerMessage: LeaderSyncManagerOptions['onFollowerMessage'];
+  refuseFollowerMessages?: LeaderSyncManagerOptions['refuseFollowerMessages'];
   onFollowerAbort: LeaderSyncManagerOptions['onFollowerAbort'];
   onFollowerNewSession?: LeaderSyncManagerOptions['onFollowerNewSession'];
   onFollowerCountChanged?: LeaderSyncManagerOptions['onFollowerCountChanged'];
@@ -317,6 +318,7 @@ function buildSyncManager(
     onSprinkleInstancesChanged: options.onSprinkleInstancesChanged,
     onForwardedLick: options.onForwardedLick,
     onFollowerMessage: options.onFollowerMessage,
+    refuseFollowerMessages: options.refuseFollowerMessages,
     onFollowerAbort: options.onFollowerAbort,
     onFollowerNewSession: options.onFollowerNewSession,
     onFollowerCountChanged,

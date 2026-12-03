@@ -15,6 +15,7 @@ import { createLogger } from '../base/logger.js';
 import type { BrowserAPI } from '../cdp/index.js';
 import type { CompactionState, CompactionStateDetail } from '../core/context-compaction.js';
 import { SessionStore } from '../core/session.js';
+import { SevenRequiredError } from '../core/seven-required.js';
 import type { AssistantMessage, ImageContent } from '../core/types.js';
 import { FsWatcher, VirtualFS } from '../fs/index.js';
 import type { LocalVfsClient } from '../kernel/local-vfs-client.js';
@@ -239,6 +240,8 @@ export class Orchestrator implements ConeApprovalRouter {
   private readonly workUnits = new WorkUnitManager(this);
   private container: HTMLElement;
   private callbacks: OrchestratorCallbacks;
+  /** `seven-required` gate; see {@link setSevenRequiredGate}. Open until installed. */
+  private sevenRequired: () => boolean = () => false;
   private config: AssistantConfig;
   private scheduler: TaskScheduler | null = null;
   private sharedFs: VirtualFS | null = null;
@@ -430,6 +433,7 @@ export class Orchestrator implements ConeApprovalRouter {
       getSudoManager: () => this.sudoManager,
       getCapabilityBroker: () => this.capabilityBroker,
       getTurnJournal: () => this.turnJournal,
+      assertTurnsAllowed: () => this.assertTurnsAllowed(),
       callbacks: this.callbacks,
       idleTimers: this.idleTimers,
       completionService: this.completionService,
@@ -1620,13 +1624,52 @@ export class Orchestrator implements ConeApprovalRouter {
     return this.messageRouter.clearAllMessages();
   }
 
-  /** Handle incoming message from a channel */
+  /**
+   * Install the `seven-required` gate (W1 item 2): `isRequired` answers, at
+   * call time, whether this realm refuses new turns. `createKernelHost`
+   * installs the flag-backed one for its float; unset, every turn runs (the
+   * pre-gate behaviour, and what a bare unit test gets).
+   */
+  setSevenRequiredGate(isRequired: () => boolean): void {
+    this.sevenRequired = isRequired;
+  }
+
+  /**
+   * Throw {@link SevenRequiredError} while the gate is closed. The one check
+   * every turn entry runs: {@link handleMessage} (every channel: the
+   * composer, tray followers, crontask, webhooks, licks, scoop notifications),
+   * {@link delegateToScoop}, and the lifecycle's `sendPrompt` / `resumeTurn`
+   * (scheduled tasks, `agent`, reload recovery). A turn already running when
+   * it closes is left to finish.
+   */
+  assertTurnsAllowed(): void {
+    if (this.sevenRequired()) throw new SevenRequiredError();
+  }
+
+  /**
+   * Handle incoming message from a channel. Refused before anything is
+   * saved or queued while `seven-required` is closed.
+   */
   handleMessage(message: ChannelMessage): Promise<void> {
+    try {
+      this.assertTurnsAllowed();
+    } catch (err) {
+      log.info('Refusing a new turn: SLICC 7 required', {
+        channel: message.channel,
+        chatJid: message.chatJid,
+      });
+      return Promise.reject(err);
+    }
     return this.messageRouter.handleMessage(message);
   }
 
   /** Delegate a prompt directly to a scoop's agent. Used by the feed_scoop tool. */
   delegateToScoop(scoopJid: string, prompt: string, senderName: string): Promise<void> {
+    try {
+      this.assertTurnsAllowed();
+    } catch (err) {
+      return Promise.reject(err);
+    }
     return this.messageRouter.delegateToScoop(scoopJid, prompt, senderName);
   }
 
@@ -1688,6 +1731,12 @@ export class Orchestrator implements ConeApprovalRouter {
     this.interruptedTurns = null;
     const journal = this.turnJournal;
     if (!turns || turns.length === 0 || !journal) return [];
+    if (this.sevenRequired()) {
+      // No turn may start, and recovery would clear the journal for turns it
+      // cannot resume. Leave the records for a boot where the gate is open.
+      log.info('Interrupted turns left for later: SLICC 7 required', { count: turns.length });
+      return [];
+    }
     const { recoverInterruptedWork } = await import('./interrupted-work-recovery.js');
     return recoverInterruptedWork(turns, {
       journal,

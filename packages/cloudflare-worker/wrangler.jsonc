@@ -73,7 +73,11 @@
         // New browsers on www go to SLICC 7 (`ui/boot/seven-default.ts`). Dark:
         // "off" here and in the bundle until the final six release turns both
         // on. After that, "off" here is the kill switch.
-        "seven-default": "off"
+        "seven-default": "off",
+        // SLICC 6 refuses new prompts until the profile moves to SLICC 7
+        // (slicc-7-upgrade plan W1 item 2). DARK in production until the final
+        // six release flips this to "on"; staging below runs it "on".
+        "seven-required": "off"
       },
       "floats": {
         "standalone": {},
@@ -172,7 +176,9 @@
             "memory-v2": "off",
             "live-model-catalog": "on",
             // On here while production's `base` keeps it dark until the final release.
-            "seven-default": "on"
+            "seven-default": "on",
+            // On in staging so QA exercises the gate; production stays dark.
+            "seven-required": "on"
           },
           "floats": {
             "standalone": {},

@@ -11,6 +11,7 @@ import {
   shouldApplyFollowerStatus,
 } from '../../src/scoops/tray-follower-sync.js';
 import {
+  type LeaderToFollowerMessage,
   TRAY_SYNC_PROTOCOL_VERSION,
   type TrayTargetEntry,
 } from '../../src/scoops/tray-sync-protocol.js';
@@ -516,6 +517,56 @@ describe('FollowerSyncManager', () => {
         state: 'rejected',
         error: 'nothing to deliver to',
       });
+    });
+
+    it('forwards a typed seven-required refusal with its code', () => {
+      const channel = new FakeChannel();
+      const onUserMessageAck = vi.fn();
+      new FollowerSyncManager(channel, { onUserMessageAck });
+
+      channel.simulateLeaderMessage({
+        type: 'user_message_ack',
+        messageId: 'msg-4',
+        scoopJid: 'cone',
+        state: 'rejected',
+        error: 'SLICC 6 no longer takes new prompts.',
+        code: 'seven-required',
+      });
+
+      expect(onUserMessageAck).toHaveBeenCalledWith({
+        messageId: 'msg-4',
+        scoopJid: 'cone',
+        state: 'rejected',
+        error: 'SLICC 6 no longer takes new prompts.',
+        code: 'seven-required',
+      });
+    });
+
+    it('drops a code this build does not know, or one on an accepted ack', () => {
+      const channel = new FakeChannel();
+      const onUserMessageAck = vi.fn();
+      new FollowerSyncManager(channel, { onUserMessageAck });
+
+      channel.simulateLeaderMessage({
+        type: 'user_message_ack',
+        messageId: 'msg-5',
+        scoopJid: 'cone',
+        state: 'rejected',
+        error: 'later leader',
+        code: 'eight-required',
+      } as unknown as LeaderToFollowerMessage);
+      channel.simulateLeaderMessage({
+        type: 'user_message_ack',
+        messageId: 'msg-6',
+        scoopJid: 'cone',
+        state: 'accepted',
+        code: 'seven-required',
+      });
+
+      expect(onUserMessageAck.mock.calls.map(([ack]) => ack)).toEqual([
+        { messageId: 'msg-5', scoopJid: 'cone', state: 'rejected', error: 'later leader' },
+        { messageId: 'msg-6', scoopJid: 'cone', state: 'accepted' },
+      ]);
     });
 
     it('ignores an ack when no handler is wired', () => {

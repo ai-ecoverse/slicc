@@ -1,3 +1,4 @@
+import type { UserMessageRejectCode } from '@slicc/shared-ts';
 import { stripLocalPathsForRemote } from '../../core/attachments.js';
 import { FORWARDABLE_TO_LEADER, type LickEvent } from '../lick-manager.js';
 import {
@@ -72,6 +73,12 @@ export type FollowerMessageOutcome = Omit<
   Extract<LeaderToFollowerMessage, { type: 'user_message_ack' }>,
   'type' | 'messageId'
 >;
+
+/** Why a leader refuses every follower prompt (`refuseFollowerMessages`). */
+export interface FollowerMessageRefusal {
+  error: string;
+  code: UserMessageRejectCode;
+}
 
 /** Exhaustive follower-to-leader wire-message dispatcher. */
 export class FollowerDispatch {
@@ -332,6 +339,26 @@ export class FollowerDispatch {
     // it makes lastActivity a meaningful recency signal for follower selection.
     const follower = this.context.followers.followers.get(bootstrapId);
     if (follower) follower.lastActivity = Date.now();
+    // A leader that takes no new turns (`seven-required`) answers here, ahead
+    // of review, echo and delivery: nothing would run, so a guest's message is
+    // not put to the owner and no peer sees a prompt that never starts.
+    const refusal = this.context.options.refuseFollowerMessages?.();
+    if (refusal) {
+      this.context.log.info('Follower user message refused', {
+        bootstrapId,
+        messageId: message.messageId,
+        code: refusal.code,
+      });
+      follower?.sync.send({
+        type: 'user_message_ack',
+        messageId: message.messageId,
+        scoopJid: follower.selectedScoopJid ?? '',
+        state: 'rejected',
+        error: refusal.error,
+        code: refusal.code,
+      });
+      return;
+    }
     const safeAttachments = message.attachments?.length
       ? stripLocalPathsForRemote(message.attachments)
       : message.attachments;

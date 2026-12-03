@@ -67,8 +67,9 @@ import {
   NavigationWatcher,
 } from '../cdp/navigation-watcher.js';
 import { getDiscoveryEnabled } from '../core/discovery-preference.js';
-import { isFeatureEnabled } from '../core/feature-flags.js';
+import { getFeatureFlagFloat, isFeatureEnabled } from '../core/feature-flags.js';
 import { resolveFloatTopology } from '../core/float-topology.js';
+import { isSevenRequired } from '../core/seven-required.js';
 import { setMountCapabilityBroker } from '../fs/mount/capability-broker.js';
 import type { VirtualFS } from '../fs/virtual-fs.js';
 import type { ProbeFetch } from '../net/well-known-probe.js';
@@ -217,6 +218,15 @@ export interface KernelHostConfig {
    * the pre-#2276 behaviour; slice C wires the real page channel.
    */
   pageGestures?: PageGestureChannel;
+
+  /**
+   * Whether this kernel refuses new turns (`seven-required`, W1 item 2),
+   * asked at every turn entry. Default: the flag for the float this realm
+   * initialised its flags for (`kernel-worker.ts` does that from
+   * `KernelWorkerInitMsg.flagFloat` before this factory runs), with cloud-core's
+   * `hosted-leader` and Cherry exempt. Tests inject their own.
+   */
+  sevenRequiredGate?: () => boolean;
 
   /**
    * Boot-progress heartbeat, called at each boot milestone (orchestrator
@@ -522,6 +532,11 @@ async function bootOrchestrator(
     getBrowserAPI: () => browser,
   });
   orchestrator.setProcessManager(processManager);
+  // The seven gate is read per turn, not once: a central flag refresh or a
+  // local `flags set seven-required` reaches a running kernel.
+  orchestrator.setSevenRequiredGate(
+    config.sevenRequiredGate ?? (() => isSevenRequired(getFeatureFlagFloat()))
+  );
   // One broker for the float, before `init()` restores scoops (#2276). The
   // topology is resolved exactly once, here: the annotation is also the
   // compile-time check that `FloatTopology` and `CapabilityAdapterId` still

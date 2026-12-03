@@ -18,7 +18,8 @@ export type FeatureFlagId =
   | 'live-model-catalog'
   | 'no-default-skills'
   | 'seven-banner'
-  | 'seven-default';
+  | 'seven-default'
+  | 'seven-required';
 export type FeatureFlagValues = Partial<Record<FeatureFlagId, string>>;
 
 export interface FeatureFlagDefinition {
@@ -170,6 +171,22 @@ const FEATURE_FLAGS: readonly FeatureFlagDefinition[] = Object.freeze([
     // `FEATURE_FLAGS` to "on"; after that, production's "off" is the kill switch.
     // A new browser whose reading (override, cache, bundle) is off never waits
     // on `/api/flags`, so the worker's "on" alone doesn't send it: flip the bundle.
+    defaultValue: 'off',
+    userToggleable: true,
+    since: '2026-12-03',
+  }),
+  Object.freeze({
+    id: 'seven-required',
+    label: 'SLICC 7 required',
+    description:
+      'Stop taking new prompts until this profile moves to SLICC 7. The composer becomes an Upgrade to SLICC 7 card; chats, files and export stay usable.',
+    // DARK until the final six release (slicc-7-upgrade plan, Cutover order).
+    // Off in the bundle and in production `FEATURE_FLAGS`, on in staging, and
+    // `userToggleable` so QA can turn it on per browser with
+    // `flags set seven-required on`. The final release flips it: defaultValue
+    // 'on', userToggleable false, production `base` "on". No `floatDefaults`:
+    // the Cherry and cloud-core (hosted-leader) exemptions are by float in
+    // `core/seven-required.ts`, so a central `base` value cannot reach them.
     defaultValue: 'off',
     userToggleable: true,
     since: '2026-12-03',
@@ -375,6 +392,14 @@ export function coerceFeatureFlagValue(value: string | undefined): boolean {
 
 export function isFeatureEnabled(id: FeatureFlagId): boolean {
   return coerceFeatureFlagValue(getFeatureValue(id));
+}
+
+/**
+ * The float this realm resolved its flags for (`initFeatureFlags`); the
+ * default `standalone` in a realm that never initialised them.
+ */
+export function getFeatureFlagFloat(): FeatureFlagFloat {
+  return activeFloat;
 }
 
 /**

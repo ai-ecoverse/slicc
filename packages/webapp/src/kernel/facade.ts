@@ -17,6 +17,7 @@ import type { BrowserAPI } from '../cdp/index.js';
 import type { AgentEvent } from '../core/agent-types.js';
 import type { MessageAttachment } from '../core/attachments.js';
 import { readoptFeatureFlagsFromCache } from '../core/feature-flags-cache.js';
+import { turnRefusalCodeOf } from '../core/seven-required.js';
 import { getBudgetWindowSnapshot, refreshBudgetWindow } from '../providers/budget-usage-source.js';
 import { AGENT_BRIDGE_GLOBAL_KEY, type AgentBridge } from '../scoops/agent-bridge.js';
 import { SessionStore } from '../scoops/chat-session-store.js';
@@ -2094,6 +2095,18 @@ export class Bridge implements KernelFacade {
   private async handleUserMessage(
     msg: Extract<PanelToOffscreenMessage, { type: 'user-message' }>
   ): Promise<void> {
+    if (!this.followerSync) {
+      // `seven-required` (W1 item 2): refuse before buffering, so a prompt that
+      // will never run does not join the transcript the panel and every
+      // follower replay. `handleMessage` refuses again for every other source.
+      try {
+        this.orchestrator?.assertTurnsAllowed();
+      } catch (err) {
+        this.emitUserMessageAck(msg, false, err);
+        if (!msg.requestId) throw err;
+        return;
+      }
+    }
     this.getBuffer(msg.scoopJid).push({
       id: msg.messageId,
       role: 'user',
@@ -2186,6 +2199,7 @@ export class Bridge implements KernelFacade {
     err?: unknown
   ): void {
     if (!msg.requestId) return;
+    const code = ok ? undefined : turnRefusalCodeOf(err);
     this.emit({
       type: 'user-message-ack',
       requestId: msg.requestId,
@@ -2195,6 +2209,7 @@ export class Bridge implements KernelFacade {
       ...(ok
         ? {}
         : { error: err instanceof Error ? err.message : err != null ? String(err) : undefined }),
+      ...(code ? { code } : {}),
     });
   }
 

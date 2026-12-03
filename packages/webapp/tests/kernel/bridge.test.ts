@@ -134,6 +134,7 @@ describe('Bridge createCallbacks', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       createScoopTab: vi.fn().mockResolvedValue(undefined),
       registerScoop: vi.fn().mockResolvedValue(undefined),
       unregisterScoop: vi.fn().mockResolvedValue(undefined),
@@ -810,6 +811,7 @@ describe('Bridge handlePanelMessage', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       createScoopTab: vi.fn(),
       registerScoop: vi.fn().mockResolvedValue(undefined),
       unregisterScoop: vi.fn().mockResolvedValue(undefined),
@@ -1193,6 +1195,7 @@ describe('Bridge follower mode', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       createScoopTab: vi.fn(),
       registerScoop: vi.fn().mockResolvedValue(undefined),
       unregisterScoop: vi.fn().mockResolvedValue(undefined),
@@ -1617,6 +1620,7 @@ describe('Bridge.routeSprinkleLick', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       createScoopTab: vi.fn().mockResolvedValue(undefined),
       registerScoop: vi.fn().mockResolvedValue(undefined),
       unregisterScoop: vi.fn().mockResolvedValue(undefined),
@@ -2133,6 +2137,7 @@ describe('Bridge follower-forwarding bridge', () => {
     await bridge.bind({
       getScoops: vi.fn(() => []),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
     } as any);
   });
 
@@ -2194,6 +2199,7 @@ describe('Bridge request-scoop-transcript', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       getScoopContext: vi.fn(() => undefined),
       getQueuedMessageIds: vi.fn(() => []),
     } as any);
@@ -2269,6 +2275,7 @@ describe('Bridge request-scoop-chat-messages', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       getScoopContext: vi.fn(() => undefined),
       getQueuedMessageIds: vi.fn(() => []),
     } as any);
@@ -2395,6 +2402,7 @@ describe('Bridge handlePanelMessage dispatch', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       registerScoop: vi.fn().mockResolvedValue(undefined),
       unregisterScoop: vi.fn().mockResolvedValue(undefined),
       getWorkUnits: vi.fn(() => ({ close: workUnitClose })),
@@ -3112,6 +3120,7 @@ describe('Bridge handleRequestScoopMessages', () => {
         },
       ]),
       handleMessage: vi.fn().mockResolvedValue(undefined),
+      assertTurnsAllowed: vi.fn(),
       getScoopContext: vi.fn(() => undefined),
       getQueuedMessageIds: vi.fn(() => []),
     };
