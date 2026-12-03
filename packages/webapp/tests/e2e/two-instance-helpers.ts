@@ -39,6 +39,7 @@ import {
 } from './fake-llm-helpers.js';
 import { leaderBootQuery, seedSkipSwReload } from './helpers.js';
 import { LEADER_ORIGIN } from './playwright.config.js';
+import { openSevenGate } from './seven-gate.js';
 
 /**
  * Per-test budget for a cone scenario. A cone lifecycle is several real turns
@@ -217,6 +218,9 @@ export async function joinAsFollower(
   options: { timeoutMs?: number } = {}
 ): Promise<FollowerHandle> {
   const context = await browser.newContext();
+  // A context of its own, which the suite fixture's open seven gate does not
+  // reach (`seven-gate.ts`), so it is opened here too.
+  await openSevenGate(context);
   const page = await context.newPage();
   await page.goto(joinUrl, { timeout: NAV_TIMEOUT_MS });
   await page.waitForSelector('slicc-agent-tabs', { timeout: options.timeoutMs ?? 45_000 });
@@ -252,6 +256,9 @@ export async function bootSecondLeader(
   options: BootLeaderOptions
 ): Promise<FollowerHandle> {
   const context = await browser.newContext();
+  // A context of its own, which the suite fixture's open seven gate does not
+  // reach (`seven-gate.ts`), so it is opened here too.
+  await openSevenGate(context);
   const page = await context.newPage();
   await bootMultiConeLeader(page, options);
   return { context, page, close: async () => await context.close() };
