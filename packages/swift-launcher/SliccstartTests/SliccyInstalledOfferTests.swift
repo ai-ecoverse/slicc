@@ -175,13 +175,20 @@ final class SliccyInstalledOfferTests: XCTestCase {
         XCTAssertTrue(revealed.isEmpty)
     }
 
-    func testInstalledBannerAndRemovalOptionRenderDifferently() async {
+    func testTheRemovalOptionAppearsOnlyAfterSliccyOpened() async {
         let subject = offer()
-        let missing = ViewHosting.digest(of: SliccyOfferBanner(offer: subject), width: 340, height: 180)
-        await subject.refreshInstalledApp()
-        XCTAssertNotEqual(missing, ViewHosting.digest(of: SliccyOfferBanner(offer: subject), width: 340, height: 180))
-        let unlaunched = ViewHosting.digest(of: SliccyOfferView(offer: subject), width: 420, height: 640)
+        let retirement = SliccstartRetirement(
+            offer: subject,
+            autoInstallEnabled: { false },
+            openURL: { _ in false },
+            isSliccstartDefaultBrowser: { false },
+            makeDefaultBrowser: { _ in false }
+        )
+        await retirement.begin()
+        XCTAssertEqual(retirement.phase, .installed)
+        let unlaunched = ViewHosting.digest(of: SliccstartRetiredView(retirement: retirement), width: 340, height: 520)
         await subject.openInstalledApp()?.value
-        XCTAssertNotEqual(unlaunched, ViewHosting.digest(of: SliccyOfferView(offer: subject), width: 420, height: 640))
+        XCTAssertTrue(subject.launchSucceeded)
+        XCTAssertNotEqual(unlaunched, ViewHosting.digest(of: SliccstartRetiredView(retirement: retirement), width: 340, height: 520))
     }
 }

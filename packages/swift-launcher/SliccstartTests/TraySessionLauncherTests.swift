@@ -124,7 +124,7 @@ final class TraySessionLauncherTests: XCTestCase {
             loadTemplate: { FollowCommandTemplate.defaultTemplate },
             launchTerminal: { _, command in launchedCommand = command }
         )
-        let process = SliccProcess(terminalFollowerLaunchService: service)
+        let process = SliccProcess(terminalFollowerLaunchService: service, sessionPolicy: .accepting)
         // No leader seeded and leaderJoinUrl is nil — the override must still
         // drive a follower attaching to the remote leader.
         XCTAssertFalse(process.isLeaderReady())

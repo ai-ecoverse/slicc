@@ -8,10 +8,9 @@ import XCTest
 
 @testable import Sliccstart
 
-/// The launcher window's three faces — setup progress, debug-build progress,
-/// and the app list — which used to be a `Group` inside `SliccstartApp`'s
+/// The launcher window, which used to be a `Group` inside `SliccstartApp`'s
 /// `WindowGroup` and therefore unrenderable (an `App`'s `Scene` is not a
-/// `View`). Now it is `RootView`, so each state can be driven and compared.
+/// `View`). Now it is `RootView`: the retired screen over the update footer.
 @MainActor
 final class RootViewRenderTests: XCTestCase {
     private var container: URL!
@@ -73,21 +72,46 @@ final class RootViewRenderTests: XCTestCase {
         return model
     }
 
-    private func view(_ model: LauncherModel) -> RootView {
+    private func retirement(supported: Bool = true) -> SliccstartRetirement {
         var route = SliccyAppRoute.Services()
         route.discover = { [] }
-        return RootView(
+        return SliccstartRetirement(
+            offer: SliccyOffer(
+                defaults: UserDefaults(suiteName: suiteName)!,
+                osVersion: .init(majorVersion: supported ? 26 : 15, minorVersion: 0, patchVersion: 0),
+                isAppleSilicon: true,
+                openURL: { _ in
+                    XCTFail("Rendering must never open a browser")
+                    return false
+                },
+                appRoute: SliccyAppRoute(services: route),
+                install: { _ in
+                    XCTFail("Rendering must never install")
+                    throw SliccyInstallError.invalidDownload
+                }
+            ),
+            autoInstallEnabled: { false },
+            openURL: { _ in
+                XCTFail("Rendering must never open a browser")
+                return false
+            },
+            isSliccstartDefaultBrowser: { false },
+            makeDefaultBrowser: { _ in false }
+        )
+    }
+
+    private func view(_ model: LauncherModel, supported: Bool = true) -> RootView {
+        RootView(
             model: model,
             appUpdater: AppUpdater(owner: "ai-ecoverse", repo: "slicc", releasePrefix: "Sliccstart"),
-            sliccyOffer: SliccyOffer(appRoute: SliccyAppRoute(services: route)),
+            retirement: retirement(supported: supported),
             isBundledBuild: true
         )
     }
 
     private func target(_ name: String) -> AppTarget {
         // A drawn icon, not a bare NSImage(size:): SwiftUI renders an image
-        // with no representations as nothing, which would make a populated
-        // list indistinguishable from an empty one.
+        // with no representations as nothing.
         let icon = NSImage(size: NSSize(width: 16, height: 16))
         icon.lockFocus()
         NSColor.systemBlue.setFill()
@@ -107,105 +131,40 @@ final class RootViewRenderTests: XCTestCase {
         )
     }
 
-    func testTheWindowShowsSetupProgressUntilItIsReady() {
-        let starting = model()
-        let ready = model()
-        ready.isReady = true
-
+    func testTheWindowIsTheRetiredScreenOnAMacThatRunsSliccyAndTheBrowserScreenElsewhere() {
         ViewHosting.assertRendersDifferently(
-            view(starting),
-            view(ready),
-            "the app list must not appear before the runtime is checked",
-            width: 340,
-            height: 420
-        )
-    }
-
-    func testSetupProgressCarriesTheBootstrapperMessageAndError() {
-        let quiet = model()
-        let working = model()
-        working.bootstrapper.progressMessage = "Cloning slicc…"
-        working.bootstrapper.isWorking = true
-        let failed = model()
-        failed.bootstrapper.progressMessage = "no network"
-        failed.bootstrapper.lastError = "no network"
-
-        let digests = [quiet, working, failed].map {
-            ViewHosting.digest(of: view($0), width: 340, height: 420)
-        }
-        XCTAssertEqual(
-            Set(digests).count,
-            3,
-            "checking / working / failed must each say something different"
-        )
-    }
-
-    func testCreatingADebugBuildTakesOverTheWindow() {
-        let listed = model()
-        listed.isReady = true
-        let building = model()
-        building.isReady = true
-        building.isCreatingDebugBuild = true
-        building.debugBuildProgress = "Patching fuses"
-
-        ViewHosting.assertRendersDifferently(
-            view(listed),
-            view(building),
-            "a debug build in flight replaces the list with its own progress",
-            width: 340,
-            height: 420
-        )
-    }
-
-    func testReadyWindowShowsTheOfferUntilDismissed() {
-        let ready = model()
-        ready.isReady = true
-        var route = SliccyAppRoute.Services()
-        route.discover = { [] }
-        let offer = SliccyOffer(
-            defaults: UserDefaults(suiteName: suiteName)!,
-            osVersion: .init(majorVersion: 27, minorVersion: 0, patchVersion: 0),
-            isAppleSilicon: true,
-            openURL: { _ in
-                XCTFail("Rendering must never open a browser")
-                return false
-            },
-            appRoute: SliccyAppRoute(services: route)
-        )
-        var content = view(ready)
-        content.sliccyOffer = offer
-        let visible = ViewHosting.digest(of: content, width: 340, height: 520)
-        offer.setDismissed(true)
-        XCTAssertNotEqual(visible, ViewHosting.digest(of: content, width: 340, height: 520))
-    }
-
-    func testTheDebugBuildScreenFallsBackToADefaultMessage() {
-        let named = model()
-        named.isReady = true
-        named.isCreatingDebugBuild = true
-        named.debugBuildProgress = "Unpacking app.asar"
-        let unnamed = model()
-        unnamed.isReady = true
-        unnamed.isCreatingDebugBuild = true
-
-        ViewHosting.assertRendersDifferently(view(named), view(unnamed), width: 340, height: 420)
-    }
-
-    func testTheReadyWindowRendersTheScannedApps() {
-        let empty = model()
-        empty.isReady = true
-        let scanned = model(targets: [target("Chrome")])
-        scanned.isReady = true
-
-        ViewHosting.assertRendersDifferently(
-            view(empty),
-            view(scanned),
+            view(model(), supported: true),
+            view(model(), supported: false),
+            "a Mac that cannot run Sliccy is sent to the browser instead",
             width: 340,
             height: 520
         )
     }
 
-    func testTheReadyWindowReflectsTheUpdateStatus() {
+    func testSessionsThatOutlivedTheUpdateAreListedUntilStopped() throws {
+        let process = SliccProcess()
+        let chrome = target("Chrome")
+        let helper = Process()
+        helper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        helper.arguments = ["60"]
+        try helper.run()
+        addTeardownBlock { if helper.isRunning { helper.terminate() } }
+        process._testing_seedLaunchRecord(
+            id: chrome.id,
+            process: helper,
+            targetType: .chromiumBrowser,
+            cdpPort: 39_323,
+            servePort: 35_823,
+            targetName: chrome.name
+        )
+        let none = model(targets: [chrome])
+        let running = model(process: process, targets: [chrome])
+        XCTAssertEqual(running.runningSessions.map(\.name), ["Chrome"])
+
+        ViewHosting.assertRendersDifferently(view(none), view(running), width: 340, height: 520)
+    }
+
+    func testTheWindowReflectsTheUpdateStatus() {
         let idle = model()
         idle.isReady = true
         let failed = model()

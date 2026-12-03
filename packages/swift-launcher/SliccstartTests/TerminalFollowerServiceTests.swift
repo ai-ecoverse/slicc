@@ -74,7 +74,7 @@ final class TerminalFollowerServiceTests: XCTestCase {
             loadTemplate: { FollowCommandTemplate.defaultTemplate },
             launchTerminal: { _, _ in }
         )
-        let process = SliccProcess(terminalFollowerLaunchService: service)
+        let process = SliccProcess(terminalFollowerLaunchService: service, sessionPolicy: .accepting)
 
         try await process.launchTerminalFollower(
             terminalTarget(),

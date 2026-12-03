@@ -162,18 +162,4 @@ final class StartupLocationTests: XCTestCase {
             "the legacy picker still migrates to the new key"
         )
     }
-
-    // MARK: - What Settings says about it
-
-    func testTheStartupCaptionExplainsWhyAnUninstalledBuildWillNotAutoLaunch() {
-        let installed = StartupSettingsView.launchCaption(isInstalled: true)
-        let notInstalled = StartupSettingsView.launchCaption(isInstalled: false)
-
-        XCTAssertFalse(installed.contains("Applications folder"))
-        XCTAssertTrue(notInstalled.contains("will not auto-launch"))
-        XCTAssertTrue(
-            notInstalled.hasPrefix(installed),
-            "the explanation is added to the normal caption, not swapped for it"
-        )
-    }
 }

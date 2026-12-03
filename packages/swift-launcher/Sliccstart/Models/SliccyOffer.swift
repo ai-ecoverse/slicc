@@ -2,19 +2,14 @@ import AppKit
 import Darwin
 import Observation
 
-/// An optional successor offer, independent of Sliccstart's updater and runtime.
+/// Sliccy installation, discovery, launch and the reveal-for-removal flow,
+/// independent of Sliccstart's updater and runtime. The retired window
+/// (``SliccstartRetirement``) drives it.
 @MainActor
 @Observable
 final class SliccyOffer {
     static let dismissalKey = "sliccySuccessorOfferDismissed"
     static let releasesURL = SliccyRelease.notesURL
-    static let requirements = "Requires macOS \(SliccyRelease.minimumOSMajor) or newer and Apple silicon."
-    static let installation =
-        "Download and install Sliccy \(SliccyRelease.version) from GitHub into ~/Applications. The signed app is verified before installation. "
-        + "Sliccstart stays installed and usable with its own updates."
-    static let limitations =
-        "Sliccy is a separate app. Settings are not imported. Features differ; "
-        + "screen capture in Sliccy is currently disabled. Review the release notes before deciding."
 
     let isSupported: Bool
     private(set) var isDismissed: Bool
@@ -31,6 +26,7 @@ final class SliccyOffer {
     private(set) var removalInstruction: String?
     @ObservationIgnored private let appRoute: SliccyAppRoute
     @ObservationIgnored private var installTask: Task<Void, Never>?
+    @ObservationIgnored private var discovery: Task<Void, Never>?
     typealias InstallAction = (@escaping @Sendable (String) async -> Void) async throws -> URL
     @ObservationIgnored private let install: InstallAction
     @ObservationIgnored private let onInstallError: (Error) -> Void
@@ -54,7 +50,7 @@ final class SliccyOffer {
         self.onInstallError = onInstallError
         self.appRoute = appRoute
         self.onRouteError = onRouteError
-        isSupported = osVersion.majorVersion >= SliccyRelease.minimumOSMajor && isAppleSilicon
+        isSupported = SliccyRelease.supports(osVersion: osVersion, isAppleSilicon: isAppleSilicon)
         isDismissed = defaults.bool(forKey: Self.dismissalKey)
     }
 
@@ -107,8 +103,19 @@ final class SliccyOffer {
         installTask?.cancel()
     }
 
+    /// Concurrent callers (the window, Settings, app activation, an incoming
+    /// link) share one discovery, so none of them reads "not installed" from
+    /// a check that has not finished yet.
     func refreshInstalledApp() async {
-        guard isSupported, !isInstalling, !isLaunching, !isCheckingInstalled else { return }
+        if let discovery { return await discovery.value }
+        guard isSupported, !isInstalling, !isLaunching else { return }
+        let task = Task { await self.discoverInstalledApp() }
+        discovery = task
+        await task.value
+        discovery = nil
+    }
+
+    private func discoverInstalledApp() async {
         isCheckingInstalled = true
         defer { isCheckingInstalled = false }
         do {

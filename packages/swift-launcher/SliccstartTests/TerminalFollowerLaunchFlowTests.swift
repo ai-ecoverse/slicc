@@ -125,7 +125,7 @@ final class TerminalFollowerLaunchFlowTests: XCTestCase {
             loadTemplate: { FollowCommandTemplate.defaultTemplate },
             launchTerminal: { _, command in launchedCommand = command }
         )
-        let process = SliccProcess(terminalFollowerLaunchService: service)
+        let process = SliccProcess(terminalFollowerLaunchService: service, sessionPolicy: .accepting)
         let browserHelper = try launchSleeper()
         addTeardownBlock { if browserHelper.isRunning { browserHelper.terminate() } }
         process._testing_seedLaunchRecord(
@@ -148,7 +148,7 @@ final class TerminalFollowerLaunchFlowTests: XCTestCase {
     }
 
     func testSliccProcessRejectsTerminalLaunchWithoutLeader() async {
-        let process = SliccProcess(terminalFollowerLaunchService: unusedService())
+        let process = SliccProcess(terminalFollowerLaunchService: unusedService(), sessionPolicy: .accepting)
 
         do {
             try await process.launchTerminalFollower(target(type: .terminal))
@@ -172,7 +172,7 @@ final class TerminalFollowerLaunchFlowTests: XCTestCase {
             loadTemplate: { FollowCommandTemplate.defaultTemplate },
             launchTerminal: { _, _ in launchCount += 1 }
         )
-        let process = SliccProcess(terminalFollowerLaunchService: service)
+        let process = SliccProcess(terminalFollowerLaunchService: service, sessionPolicy: .accepting)
         let browserHelper = try launchSleeper()
         addTeardownBlock { if browserHelper.isRunning { browserHelper.terminate() } }
         process._testing_seedLaunchRecord(
@@ -211,7 +211,7 @@ final class TerminalFollowerLaunchFlowTests: XCTestCase {
                 if launchCount == 1 { throw expected }
             }
         )
-        let process = SliccProcess(terminalFollowerLaunchService: service)
+        let process = SliccProcess(terminalFollowerLaunchService: service, sessionPolicy: .accepting)
         let browserHelper = try launchSleeper()
         addTeardownBlock { if browserHelper.isRunning { browserHelper.terminate() } }
         process._testing_seedLaunchRecord(

@@ -19,7 +19,9 @@ final class HeadlessComputerFollowTests: XCTestCase {
         connector = RecordingConnector()
     }
 
-    private func makeSession() -> (HeadlessComputerFollow, ComputerTrayFollower) {
+    private func makeSession(
+        sessionPolicy: NewSessionPolicy = .accepting
+    ) -> (HeadlessComputerFollow, ComputerTrayFollower) {
         let connector = self.connector
         let follower = ComputerTrayFollower(
             makeConnector: { _ in connector },
@@ -30,7 +32,8 @@ final class HeadlessComputerFollowTests: XCTestCase {
         let session = HeadlessComputerFollow(
             follower: follower,
             emit: { [weak self] in self?.lines.append($0) },
-            terminate: { [weak self] in self?.exits.append($0) })
+            terminate: { [weak self] in self?.exits.append($0) },
+            sessionPolicy: sessionPolicy)
         return (session, follower)
     }
 
@@ -45,6 +48,22 @@ final class HeadlessComputerFollowTests: XCTestCase {
     private func drain() async {
         await Task.yield()
         await Task.yield()
+    }
+
+    /// The final Sliccstart starts no new computer-follow session. It still
+    /// prints the ready line, so the CLI does not ask the user to update a
+    /// launcher that is already the last one, then fails with the reason and
+    /// exits without dialling the leader.
+    func testTheRetiredLauncherRefusesComputerFollowWithoutDialling() async {
+        let (session, follower) = makeSession(sessionPolicy: .live)
+        session.start(joinUrl: "https://tray.test/join/x")
+        await follower._testing_settle()
+
+        XCTAssertEqual(
+            lines,
+            [ComputerFollowCLI.readyLine, ComputerFollowCLI.failedLine(reason: RetiredSliccstart.refusalMessage)])
+        XCTAssertEqual(exits, [1])
+        XCTAssertEqual(connector.started, 0, "a refused session must never reach the leader")
     }
 
     func testReadyIsPrintedBeforeAnyNetworkWork() async {
