@@ -1,3 +1,14 @@
+> [!IMPORTANT]
+> **SLICC 6 is archived on 11 December 2026. SLICC continues as seven.** This repository stays as the record of SLICC 6, read-only; new work happens in seven's repositories.
+>
+> - **In the browser:** [www.sliccy.ai/7/](https://www.sliccy.ai/7/). A browser that already has SLICC 6 on www.sliccy.ai moves its files to seven in place.
+> - **From a terminal:** `npx sliccy`, which is seven once `sliccy@latest` moves to 7.x (`npx sliccy@next` until then).
+> - **On a Mac:** [Sliccy](https://www.sliccy.ai/download/sliccy.dmg), the Mac app that replaces Sliccstart (Apple silicon, macOS 26 or later). On other Macs, use seven in the browser.
+> - **In Chrome:** the [SLICC extension](https://chromewebstore.google.com/detail/slicc/akjjllgokmbgpbdbmafpiefnhidlmbgf), which opens seven.
+> - **Source:** [slicc-bios](https://github.com/ai-ecoverse/slicc-bios) (seven, booted from OPFS), [sliccy-app](https://github.com/ai-ecoverse/sliccy-app) (the Mac app) and [slicc-cli](https://github.com/ai-ecoverse/slicc-cli) (`npx sliccy` and the `slicc` command-line tool).
+>
+> Everything below describes SLICC 6 as it was when it was archived.
+
 ![A screenshot of a macOS desktop](docs/screenshots/full-desktop.png)
 
 You are looking at a macOS desktop, with four windows running:
