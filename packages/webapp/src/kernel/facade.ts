@@ -844,6 +844,18 @@ export class Bridge implements KernelFacade {
       ? `\n\n> Delivery note: ${unresolvedTargetSummary} could not be resolved; delivered to fallback ${JSON.stringify(target.folder)}.`
       : '';
     const content = baseContent + deliveryNote;
+    // `seven-required`: sprinkles stay usable behind the gate card, but their
+    // licks start no turn. Refuse before buffering, as `handleUserMessage`
+    // does, so the click leaves no lick bubble in the replayed transcript.
+    try {
+      this.orchestrator.assertTurnsAllowed();
+    } catch (err) {
+      log.info('Sprinkle lick refused', {
+        sprinkleName,
+        reason: err instanceof Error ? err.message : String(err),
+      });
+      return;
+    }
     const channelMsg: ChannelMessage = {
       id: msgId,
       chatJid: target.jid,
@@ -1250,6 +1262,18 @@ export class Bridge implements KernelFacade {
         scoopJid: scoop.jid,
         text: first,
         messageId: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      }).catch((err: unknown) => {
+        // A typed refusal (`seven-required`) of the brief: creating a cone is
+        // not a turn, so the cone stays (refusing it would strand the panel's
+        // optimistic entry), and the refusal lands on the new cone as an error
+        // card. `cone-create` names no scoop, so the generic panel-message
+        // catch could only log it.
+        if (!turnRefusalCodeOf(err)) throw err;
+        this.emit({
+          type: 'error',
+          scoopJid: scoop.jid,
+          error: err instanceof Error ? err.message : String(err),
+        } satisfies ErrorMsg);
       });
       // `handleUserMessage` buffers the prompt SYNCHRONOUSLY before it awaits
       // the turn, so the gate opens on the call, not on the answer: a replay

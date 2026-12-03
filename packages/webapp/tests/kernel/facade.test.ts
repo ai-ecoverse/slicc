@@ -409,6 +409,36 @@ describe('Kernel facade parity', () => {
     expect(channelMsg.senderId).toBe('user');
   });
 
+  it('cone-create with a prompt while seven-required is closed: the cone, an error card, no turn', async () => {
+    orchestrator.assertTurnsAllowed.mockImplementation(() => {
+      throw new SevenRequiredError();
+    });
+    sentMessages.length = 0;
+    await client.registerScoop(
+      {
+        jid: 'temp',
+        name: 'Research',
+        folder: 'cone-pending-2',
+        parentJid: null,
+        requiresTrigger: false,
+        assistantLabel: 'Research',
+        addedAt: '',
+      },
+      { prompt: 'Start with the abstracts.' }
+    );
+    await tick();
+
+    expect(orchestrator.registerScoop).toHaveBeenCalledOnce();
+    const record = orchestrator.registerScoop.mock.calls[0][0] as RegisteredScoop;
+    expect(orchestrator.handleMessage).not.toHaveBeenCalled();
+    expect((facade as InstanceType<typeof Bridge>).getMessagesForJid(record.jid)).toEqual([]);
+    expect(sentMessages).toContainEqual(
+      expect.objectContaining({
+        payload: { type: 'error', scoopJid: record.jid, error: SEVEN_REQUIRED_MESSAGE },
+      })
+    );
+  });
+
   // 3d. A new cone starts on the model of the cone the page has selected
   //      (#2310); a page that sends none falls back to the default root's.
   it('cone-create starts the new cone on the model the page sent', async () => {

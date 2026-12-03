@@ -32,6 +32,18 @@ describe('kernel host seven-required wiring', () => {
     );
   });
 
+  it('catches every orchestrator.handleMessage it fires and forgets', () => {
+    // A closed gate rejects every one of them; an uncaught one is an
+    // unhandled rejection in the worker's error telemetry for every lick or
+    // socket frame.
+    const calls = [...hostSource.matchAll(/void orchestrator\.handleMessage\(/g)];
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    for (const call of calls) {
+      const rest = hostSource.slice(call.index, call.index + 80);
+      expect(rest).toMatch(/^void orchestrator\.handleMessage\(\w+\)\.catch\(/);
+    }
+  });
+
   it('adopts the page float before the host is built, so the gate reads the right one', () => {
     const adopt = workerSource.indexOf('initFeatureFlagsFromRemoteCache(init.flagFloat)');
     const host = workerSource.indexOf('await createKernelHost({');

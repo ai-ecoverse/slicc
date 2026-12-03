@@ -753,7 +753,11 @@ async function buildWsSubscriberRegistry(deps: {
           fromAssistant: false,
           channel: 'browser.websocket',
         };
-        void orchestrator.handleMessage(msg);
+        // Rejects while `seven-required` is closed; one log line per frame,
+        // not an unhandled rejection in the worker's error telemetry.
+        void orchestrator.handleMessage(msg).catch((err: unknown) => {
+          log.warn('browser.websocket: scoop sink delivery failed', { jid, error: String(err) });
+        });
       },
       vfs: async (path, payload) => {
         if (!sharedFs) return;

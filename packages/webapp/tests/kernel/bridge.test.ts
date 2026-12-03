@@ -1350,6 +1350,24 @@ describe('Bridge follower mode', () => {
     expect(mockOrchestrator.handleMessage).toHaveBeenCalled();
   });
 
+  it('sprinkle-lick while seven-required is closed leaves no lick bubble and starts nothing', async () => {
+    mockOrchestrator.assertTurnsAllowed.mockImplementation(() => {
+      throw new Error('SLICC 6 no longer takes new prompts.');
+    });
+
+    simulatePanelMessage({
+      type: 'sprinkle-lick',
+      sprinkleName: 'inline',
+      body: { action: 'accept' },
+      targetScoop: undefined,
+    });
+
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(mockOrchestrator.handleMessage).not.toHaveBeenCalled();
+    expect((bridge as any).getBuffer('cone_1')).toEqual([]);
+  });
+
   it('sprinkle-lick carrying a handoff lickId flips the card and still routes to the cone', async () => {
     mockOrchestrator.resolveNavigateHandoffByHuman = vi.fn().mockResolvedValue(true);
 
