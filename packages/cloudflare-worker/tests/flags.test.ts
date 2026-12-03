@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resolveFlags } from '../src/flags.js';
 import { handleWorkerRequest } from '../src/index.js';
 import { makeEnv } from './helpers/fake-env.js';
 
@@ -199,5 +200,42 @@ describe('seven-required in wrangler.jsonc', () => {
   it('serves on in staging', async () => {
     const staging = parsed.env.staging.vars.FEATURE_FLAGS;
     expect((await served(staging, 'standalone'))['seven-required']).toBe('on');
+  });
+});
+
+/**
+ * Sliccstart reads `sliccstart-auto-install-sliccy` straight from `/api/flags`
+ * and installs Sliccy when the key is missing, so the key must exist in every
+ * env for "off" to be able to pause anything. Production holds it off until
+ * the final release turns it on; staging runs it on for QA.
+ */
+describe('sliccstart-auto-install-sliccy in wrangler.jsonc', () => {
+  const wrangler = readFileSync(
+    fileURLToPath(new URL('../wrangler.jsonc', import.meta.url).href),
+    'utf-8'
+  );
+  const staging = wrangler.indexOf('"staging": {');
+  const entries = [...wrangler.matchAll(/"sliccstart-auto-install-sliccy":\s*"([^"]*)"/g)].map(
+    (match) => ({
+      env: (match.index ?? 0) < staging ? 'production' : 'staging',
+      value: match[1],
+    })
+  );
+
+  it('is off in production and on in staging', () => {
+    expect(staging).toBeGreaterThan(-1);
+    expect(entries).toEqual([
+      { env: 'production', value: 'off' },
+      { env: 'staging', value: 'on' },
+    ]);
+  });
+
+  it('reaches Sliccstart through the base profile it reads', () => {
+    const config = {
+      base: { 'sliccstart-auto-install-sliccy': 'off' },
+      floats: { standalone: {} },
+    };
+    expect(resolveFlags(config, null).flags['sliccstart-auto-install-sliccy']).toBe('off');
+    expect(resolveFlags(config, 'standalone').flags['sliccstart-auto-install-sliccy']).toBe('off');
   });
 });

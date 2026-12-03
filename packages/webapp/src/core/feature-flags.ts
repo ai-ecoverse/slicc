@@ -19,7 +19,8 @@ export type FeatureFlagId =
   | 'no-default-skills'
   | 'seven-banner'
   | 'seven-default'
-  | 'seven-required';
+  | 'seven-required'
+  | 'sliccstart-auto-install-sliccy';
 export type FeatureFlagValues = Partial<Record<FeatureFlagId, string>>;
 
 export interface FeatureFlagDefinition {
@@ -187,6 +188,21 @@ const FEATURE_FLAGS: readonly FeatureFlagDefinition[] = Object.freeze([
     defaultValue: 'on',
     userToggleable: false,
     since: '2026-12-09',
+  }),
+  Object.freeze({
+    // unused-flag-ok: read by Sliccstart (swift-launcher RemoteFeatureFlags.swift), not this bundle
+    id: 'sliccstart-auto-install-sliccy',
+    label: 'Sliccstart installs Sliccy',
+    description:
+      'Let the final Sliccstart install Sliccy automatically in the background. Off pauses the installation; Sliccstart then offers a manual download.',
+    // On: Sliccstart's own bundled default, which it also uses when it cannot
+    // read `/api/flags`. Registered here only because every worker
+    // `FEATURE_FLAGS` key must name a registry id (`lint:dead-flags`); the
+    // webapp never reads it. Not `userToggleable`: a browser-local override
+    // cannot reach Sliccstart.
+    defaultValue: 'on',
+    userToggleable: false,
+    since: '2026-12-03',
   }),
 ]);
 
