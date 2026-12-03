@@ -5,8 +5,10 @@ description: >-
   `keep-alive` and `stop-leader`.
 inputs:
   slicc-version:
-    description: npm version/tag of the `sliccy` package to run (ignored when `node-server` is set).
-    default: latest
+    description: >-
+      npm version/tag of the `sliccy` package to run (ignored when `node-server` is set).
+      `six` is the newest SLICC 6 release; `latest` is the 7.x line.
+    default: six
   node-server:
     description: Path to a locally built `dist/node-server/index.js` instead of installing from npm.
     default: ''

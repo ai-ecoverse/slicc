@@ -188,7 +188,9 @@ jobs:
           # flight, the job 25 more for setup, diagnostics and the upload, plus the pin budget.
           echo "run-minutes=$((DEADLINE + 20))" >> "$GITHUB_OUTPUT"
           echo "job-minutes=$((DEADLINE + 45 + PIN_MINUTES))" >> "$GITHUB_OUTPUT"
-          version="$(npm view sliccy@latest version)"
+          # Six publishes under the `six` dist-tag; `latest` moves to the 7.x
+          # line. `latest` only stands in before the first `six` publish.
+          version="$(npm view sliccy dist-tags --json | jq -er '.six // .latest')"
           echo "slicc-version=$version" >> "$GITHUB_OUTPUT"
           echo "shards=$(jq -cn --argjson n "$SHARDS" '[range(1; $n + 1)]')" >> "$GITHUB_OUTPUT"
           echo "sliccy $version, $SHARDS shard(s)" >> "$GITHUB_STEP_SUMMARY"
