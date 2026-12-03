@@ -112,7 +112,7 @@ final class AppDelegateLifecycleTests: XCTestCase {
         delegate.urlRouterServices = IncomingURLRouter.Services(
             runnableSliccy: { sliccy },
             fallbackBrowser: { nil },
-            open: { opened.record($0, in: $1) },
+            open: { urls, app, _ in opened.record(urls, in: app) },
             sliccstartIsDefaultBrowser: { false },
             offerDefaultBrowser: { _ in XCTFail("Sliccstart is not the default here") },
             report: { XCTFail("unexpected report: \($0)") }

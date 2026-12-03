@@ -120,8 +120,12 @@ final class SliccstartRetirement {
         if offer.installedURL != nil { return .installed }
         if let status = offer.installStatus { return .installing(status) }
         if !hasStarted || isRunning || offer.isCheckingInstalled { return .checking }
-        if let error = offer.installError ?? offer.discoveryError { return .failed(error) }
+        // An unverifiable Sliccy blocks installing whatever the flag says. A
+        // pause read after a failed install is the newer answer, so it
+        // outranks that install's error.
+        if let error = offer.discoveryError { return .failed(error) }
         if isPaused { return .paused }
+        if let error = offer.installError { return .failed(error) }
         return .notInstalled
     }
 
@@ -157,6 +161,8 @@ final class SliccstartRetirement {
         guard offer.isSupported, !isRunning, !offer.isInstalling else { return }
         isRunning = true
         defer { isRunning = false }
+        // Only this run's flag reading may say "paused".
+        isPaused = false
         refreshDefaultBrowser()
         await offer.refreshInstalledApp()
         guard offer.installedURL == nil, offer.discoveryError == nil else { return }

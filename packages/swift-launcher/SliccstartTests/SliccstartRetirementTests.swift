@@ -209,6 +209,33 @@ final class SliccstartRetirementTests: XCTestCase {
         XCTAssertEqual(subject.phase, .installed)
     }
 
+    func testAPauseAfterAFailedInstallShowsAsPausedNotAsTheOldFailure() async {
+        installResult = .failure(SliccyInstallError.invalidDownload)
+        let subject = retirement()
+        await subject.begin()
+        XCTAssertEqual(subject.phase, .failed(SliccyInstallError.invalidDownload.localizedDescription))
+
+        flag = false
+        await subject.retry()
+
+        XCTAssertEqual(subject.phase, .paused, "the newer answer is the kill switch")
+        XCTAssertEqual(installs, 1)
+    }
+
+    func testAnUnverifiableSliccyFoundAfterAPauseShowsAsAFailure() async {
+        flag = false
+        let subject = retirement()
+        await subject.begin()
+        XCTAssertEqual(subject.phase, .paused)
+
+        installedApps = [discovered]
+        valid = false
+        await subject.refresh()
+
+        XCTAssertEqual(subject.phase, .failed(SliccyRouteError.unsuitableApp.localizedDescription))
+        XCTAssertFalse(subject.isPaused, "this run never read the flag")
+    }
+
     func testARetryRespectsAKillSwitchTurnedOffMeanwhile() async {
         installResult = .failure(SliccyInstallError.invalidDownload)
         let subject = retirement()

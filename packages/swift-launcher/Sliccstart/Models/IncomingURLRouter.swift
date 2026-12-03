@@ -41,8 +41,10 @@ final class IncomingURLRouter {
         /// Google Chrome, else another installed web browser that is neither
         /// Sliccstart nor Sliccy.
         var fallbackBrowser: @MainActor () -> URL?
-        /// Hands the links to that app; throws when it cannot be opened.
-        var open: @MainActor ([URL], URL) async throws -> Void
+        /// Hands the links to that app (`isSliccy` picks the configuration,
+        /// see ``IncomingURLRouter/openConfiguration(isSliccy:)``); throws when
+        /// it cannot be opened.
+        var open: @MainActor (_ urls: [URL], _ app: URL, _ isSliccy: Bool) async throws -> Void
         var sliccstartIsDefaultBrowser: @MainActor () -> Bool
         /// Raises macOS's own "change your default web browser" confirmation.
         var offerDefaultBrowser: @MainActor (URL) async -> Void
@@ -63,10 +65,9 @@ final class IncomingURLRouter {
                         bundleIdentifier: { Bundle(url: $0)?.bundleIdentifier }
                     )
                 },
-                open: { urls, app in
-                    let configuration = NSWorkspace.OpenConfiguration()
-                    configuration.activates = true
-                    _ = try await NSWorkspace.shared.open(urls, withApplicationAt: app, configuration: configuration)
+                open: { urls, app, isSliccy in
+                    _ = try await NSWorkspace.shared.open(
+                        urls, withApplicationAt: app, configuration: IncomingURLRouter.openConfiguration(isSliccy: isSliccy))
                 },
                 sliccstartIsDefaultBrowser: { DefaultBrowserRegistration.isDefault() },
                 offerDefaultBrowser: { _ = await DefaultBrowserRegistration.makeDefault(bundleURL: $0) }
@@ -89,6 +90,20 @@ final class IncomingURLRouter {
 
     init(services: Services) {
         self.services = services
+    }
+
+    /// Sliccy gets what **Open Sliccy** gives it: the handoff argument (a link
+    /// is often what starts Sliccy first; Sliccy never makes a second session
+    /// from a repeated one) and no substitution, so the links reach the
+    /// verified copy rather than another running Sliccy with the same bundle
+    /// id. A fallback browser is only asked to come forward.
+    static func openConfiguration(isSliccy: Bool) -> NSWorkspace.OpenConfiguration {
+        guard isSliccy else {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = true
+            return configuration
+        }
+        return SliccyAppRoute.launchConfiguration()
     }
 
     static func openableURLs(from urls: [URL]) -> [URL] {
@@ -118,7 +133,7 @@ final class IncomingURLRouter {
 
         if let sliccy = await services.runnableSliccy() {
             do {
-                try await services.open(links, sliccy)
+                try await services.open(links, sliccy, true)
                 log.info("handle: opened \(links.count, privacy: .public) link(s) in Sliccy")
                 await offerSliccyAsDefaultIfNeeded(sliccy)
                 return .sliccy(sliccy)
@@ -136,7 +151,7 @@ final class IncomingURLRouter {
             return .dropped
         }
         do {
-            try await services.open(links, browser)
+            try await services.open(links, browser, false)
             log.info("handle: opened \(links.count, privacy: .public) link(s) in the fallback browser")
             return .fallbackBrowser(browser)
         } catch {

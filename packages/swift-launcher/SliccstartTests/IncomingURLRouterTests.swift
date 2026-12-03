@@ -16,7 +16,7 @@ final class IncomingURLRouterTests: XCTestCase {
     private var sliccyFails = false
     private var fallbackFails = false
     private var sliccstartIsDefault = false
-    private var opened: [(urls: [URL], app: URL)] = []
+    private var opened: [(urls: [URL], app: URL, isSliccy: Bool)] = []
     private var offeredDefault: [URL] = []
     private var reported: [Error] = []
 
@@ -36,10 +36,10 @@ final class IncomingURLRouterTests: XCTestCase {
             services: IncomingURLRouter.Services(
                 runnableSliccy: { [self] in runnableSliccy },
                 fallbackBrowser: { [self] in fallback },
-                open: { [self] urls, app in
+                open: { [self] urls, app, isSliccy in
                     if app == sliccy, sliccyFails { throw CocoaError(.fileReadNoPermission) }
                     if app == chrome, fallbackFails { throw CocoaError(.fileNoSuchFile) }
-                    opened.append((urls, app))
+                    opened.append((urls, app, isSliccy))
                 },
                 sliccstartIsDefaultBrowser: { [self] in sliccstartIsDefault },
                 offerDefaultBrowser: { [self] in offeredDefault.append($0) },
@@ -71,7 +71,21 @@ final class IncomingURLRouterTests: XCTestCase {
         XCTAssertEqual(opened.count, 1)
         XCTAssertEqual(opened.first?.app, sliccy)
         XCTAssertEqual(opened.first?.urls, links, "unsafe schemes never reach Sliccy")
+        XCTAssertEqual(opened.first?.isSliccy, true)
         XCTAssertTrue(reported.isEmpty)
+    }
+
+    func testSliccyIsOpenedLikeOpenSliccyAndTheFallbackOnlyComesForward() {
+        // A link is often what starts Sliccy first, so it carries the handoff
+        // argument, and no other running Sliccy may take the links.
+        let sliccy = IncomingURLRouter.openConfiguration(isSliccy: true)
+        XCTAssertEqual(sliccy.arguments, [SliccyAppRoute.handoffArgument])
+        XCTAssertFalse(sliccy.allowsRunningApplicationSubstitution)
+        XCTAssertTrue(sliccy.activates)
+
+        let browser = IncomingURLRouter.openConfiguration(isSliccy: false)
+        XCTAssertEqual(browser.arguments, [])
+        XCTAssertTrue(browser.activates)
     }
 
     func testLinksFallBackToChromeWhereSliccyIsNotInstalledOrCannotRun() async {
@@ -83,6 +97,7 @@ final class IncomingURLRouterTests: XCTestCase {
 
         XCTAssertEqual(destination, .fallbackBrowser(chrome))
         XCTAssertEqual(opened.map { $0.app }, [chrome])
+        XCTAssertEqual(opened.first?.isSliccy, false)
         XCTAssertTrue(offeredDefault.isEmpty, "Sliccy is not offered as the default where it cannot run")
     }
 
