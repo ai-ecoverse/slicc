@@ -20,14 +20,15 @@
 #
 # SLICC_WORKER_DEPLOY=off (default on) turns off every deploy step (template,
 # lifecycle gate, secrets, deploys, smoke) but keeps the R2 asset refresh and
-# the archive. Flip the default once sliccy-ai deploys `slicc-tray-hub`.
+# the archive. The release sets it off since the final SLICC 6 release (12-09,
+# `.releaserc.json` publishCmd): sliccy-ai deploys `slicc-tray-hub` now.
 #
 # Required env vars (set by semantic-release / release.yml):
 #   CLOUDFLARE_TURN_API_TOKEN, GITHUB_CLIENT_SECRET, E2B_API_KEY,
 #   APNS_TEAM_ID, APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TOPIC (follower push, #2062),
 #   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (the latter two consumed by wrangler).
 #   SLICC_LAST_RELEASE_TAG (empty means first release and always deploys).
-#   SLICC_WORKER_DEPLOY (optional): on (default) | off.
+#   SLICC_WORKER_DEPLOY (optional): on (default) | off. The release passes off.
 set -euo pipefail
 
 WRANGLER_CONFIG="packages/cloudflare-worker/wrangler.jsonc"
