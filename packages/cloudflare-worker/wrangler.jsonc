@@ -80,9 +80,11 @@
         "seven-required": "off",
         // Read by Sliccstart, not the webapp (RemoteFeatureFlags.swift): "off"
         // pauses the final Sliccstart's automatic Sliccy install. Its bundled
-        // default is ON, so a Sliccstart that cannot read this installs. Off
-        // in production until the final release flips it on (12-09).
-        "sliccstart-auto-install-sliccy": "off"
+        // default is ON, so a Sliccstart that cannot read this installs. On
+        // here: this entry merges with the final Sliccstart (12-09), so it is
+        // only ever read by the Sliccstart it belongs to. "off" is the kill
+        // switch.
+        "sliccstart-auto-install-sliccy": "on"
       },
       "floats": {
         "standalone": {},
@@ -184,7 +186,7 @@
             "seven-default": "on",
             // On in staging so QA exercises the gate; production stays dark.
             "seven-required": "on",
-            // On in staging for QA; production stays off until 12-09.
+            // On in staging, like production.
             "sliccstart-auto-install-sliccy": "on"
           },
           "floats": {

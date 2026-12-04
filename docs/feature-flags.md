@@ -93,4 +93,4 @@ Read by the final Sliccstart, not by the webapp: `packages/swift-launcher/Sliccs
 
 While it is on, Sliccstart installs Sliccy automatically on supported Macs. A value outside `on`/`1`/`true` pauses the automatic installation; the window then offers the manual `www.sliccy.ai/download/sliccy.dmg` download, and re-reads the flag whenever Sliccstart becomes active. Anything unclear (offline, an HTTP error, a bad body, a missing key) counts as ON, Sliccstart's bundled default.
 
-Production `FEATURE_FLAGS` holds it `"off"` and staging `"on"` until the final six release turns production on. After the archive, the hub in sliccy-ai serves `/api/flags`, so the switch stays available there.
+Production and staging `FEATURE_FLAGS` both hold it `"on"`. It merges with the final Sliccstart on 12-09, so production serves it from the moment that Sliccstart ships; setting it to `"off"` is the kill switch. After the archive, the hub in sliccy-ai serves `/api/flags`, so the switch stays available there.
