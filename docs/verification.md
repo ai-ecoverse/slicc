@@ -19,12 +19,20 @@ including topic-branch stacks, runs the workflow from the PR's merge commit.
 | `ios-app-tests` (4-way simulator matrix)                       | no                      | yes (queue leader only, when iOS paths change) |
 | Aggregate check name                                           | `ci-stack`              | `ci`                                           |
 | `ci.yml` `cloudflare-worker` local gates (build/dry-run/tests) | yes                     | yes                                            |
-| Staging mutation (R2 / deploy / secrets / smoke)               | no                      | yes (trusted PRs; queue leader only)           |
-| `worker-staging.yml`                                           | no (`branches: [main]`) | yes, when its paths match                      |
+| Staging mutation (R2 / deploy / secrets / smoke)               | no                      | no (off since 12-07)                           |
+| `worker-staging.yml`                                           | no (`branches: [main]`) | no (`if: false` since 12-07)                   |
 
 Stacked runs never mutate staging. The deploy lives in `ci.yml`'s
 `cloudflare-worker` job (`RUN_CLOUDFLARE_STAGING`), not only in
 `worker-staging.yml`.
+
+Since Mon 12-07 no run mutates staging. sliccy-ai's `hub/` deploys
+`slicc-tray-hub-staging` now (slicc-7-upgrade plan, Cutover order), so
+`RUN_CLOUDFLARE_STAGING` is `'false'` on every event and `worker-staging.yml`'s
+job is `if: false`. The `cloudflare-worker` job still runs its local gates
+(webapp build, dry-run bundle and asset sizes, typecheck, coverage) and feeds
+the required `ci` check; the skipped staging steps leave it green. The
+turnstyle and timeout notes below describe those skipped steps.
 
 Staging mutations are serialized by turnstyle (`staging-mutation-queue`). If a
 run is still waiting for its turn when only 15 minutes of the job's 45 are

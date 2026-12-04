@@ -68,7 +68,8 @@ alias a workflow builds is what its consumers see. The split:
 - **`release.yml`** (push to `main`, i.e. merge) and **`worker.yml`** (manual
   prod deploy) build the production **`slicc`** alias via `publish-worker.sh`.
   This is the real release — `Sandbox.create('slicc')` should serve merged code.
-- **`worker-staging.yml`** runs on **every PR** touching `cloudflare-worker/` or
+- **`worker-staging.yml`** (off since 12-07: its job is `if: false`, and
+  sliccy-ai's `hub/` owns staging) ran on **every PR** touching `cloudflare-worker/` or
   `cloud-core/`, so it MUST NOT build `slicc` — that would republish prod from
   un-merged branch code. It sets `SLICC_E2B_TEMPLATE_NAME=slicc-staging` on both
   the build and verify steps, so it validates "this PR's template builds &

@@ -495,6 +495,11 @@ Every path, deployed or not, ends by packaging `slicc-tray-hub-<version>.tgz` (t
 or dry-run bundles, both configs and `dist/ui`) for sliccy-ai:
 [docs § Hub bundle release asset](../../../docs/cloudflare-worker-details.md#hub-bundle-asset).
 
+**Off since Mon 12-07:** sliccy-ai's `hub/` owns `slicc-tray-hub-staging`, so `ci.yml`
+sets `RUN_CLOUDFLARE_STAGING: 'false'` (every staging step skips; the local Worker gates
+still run) and `worker-staging.yml`'s job is `if: false`. The rest of this section
+describes the skipped steps.
+
 The merge-blocking staging path in `.github/workflows/ci.yml` deploys the hub, runs the
 live smoke suite, and deploys the preview Worker for every trusted pull request (forks
 cannot receive the deployment credentials). Only the bulk archive refresh and its R2
@@ -555,6 +560,10 @@ fails hard.
 ---
 
 ## Deploy and Test Staging
+
+**Since Mon 12-07, `slicc-tray-hub-staging` belongs to sliccy-ai's `hub/`.** Don't deploy
+it from slicc: a manual deploy from here overwrites sliccy-ai's staging hub. Test a slicc
+branch with a local `wrangler dev` instead.
 
 ### Verify the Cloudflare account
 
