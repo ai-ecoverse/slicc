@@ -107,20 +107,19 @@ describe('feature flag registry', () => {
         defaultValue: 'on',
         userToggleable: true,
       }),
-      // Dark until the final six release, which sets 'on' and `userToggleable: false`.
+      // On since the final six release, and no longer user-toggleable.
       expect.objectContaining({
         id: 'seven-default',
         label: 'SLICC 7 for new browsers',
-        defaultValue: 'off',
-        userToggleable: true,
+        defaultValue: 'on',
+        userToggleable: false,
       }),
-      // Dark until the final six release flips it (default 'on',
-      // userToggleable false); toggleable so QA can turn it on per browser.
+      // On since the final six release, and no longer user-toggleable.
       expect.objectContaining({
         id: 'seven-required',
         label: 'SLICC 7 required',
-        defaultValue: 'off',
-        userToggleable: true,
+        defaultValue: 'on',
+        userToggleable: false,
       }),
     ]);
     expect(listFlags()[0]).not.toHaveProperty('overridableFloats');
@@ -285,8 +284,8 @@ describe('feature flag registry', () => {
       'live-model-catalog': 'on',
       'no-default-skills': 'off',
       'seven-banner': 'on',
-      'seven-default': 'off',
-      'seven-required': 'off',
+      'seven-default': 'on',
+      'seven-required': 'on',
     });
     expect(
       resolveFlags(
@@ -304,8 +303,8 @@ describe('feature flag registry', () => {
       'live-model-catalog': 'on',
       'no-default-skills': 'off',
       'seven-banner': 'on',
-      'seven-default': 'off',
-      'seven-required': 'off',
+      'seven-default': 'on',
+      'seven-required': 'on',
     });
   });
 
