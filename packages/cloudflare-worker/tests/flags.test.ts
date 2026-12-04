@@ -206,8 +206,8 @@ describe('seven-required in wrangler.jsonc', () => {
 /**
  * Sliccstart reads `sliccstart-auto-install-sliccy` straight from `/api/flags`
  * and installs Sliccy when the key is missing, so the key must exist in every
- * env for "off" to be able to pause anything. Production holds it off until
- * the final release turns it on; staging runs it on for QA.
+ * env for "off" to be able to pause anything. It merges with the final
+ * Sliccstart (12-09), on in production and staging; "off" is the kill switch.
  */
 describe('sliccstart-auto-install-sliccy in wrangler.jsonc', () => {
   const wrangler = readFileSync(
@@ -222,20 +222,24 @@ describe('sliccstart-auto-install-sliccy in wrangler.jsonc', () => {
     })
   );
 
-  it('is off in production and on in staging', () => {
+  it('is on in production and in staging', () => {
     expect(staging).toBeGreaterThan(-1);
     expect(entries).toEqual([
-      { env: 'production', value: 'off' },
+      { env: 'production', value: 'on' },
       { env: 'staging', value: 'on' },
     ]);
   });
 
-  it('reaches Sliccstart through the base profile it reads', () => {
-    const config = {
-      base: { 'sliccstart-auto-install-sliccy': 'off' },
-      floats: { standalone: {} },
-    };
-    expect(resolveFlags(config, null).flags['sliccstart-auto-install-sliccy']).toBe('off');
-    expect(resolveFlags(config, 'standalone').flags['sliccstart-auto-install-sliccy']).toBe('off');
+  it('reaches Sliccstart through the base profile it reads, on and off', () => {
+    for (const value of ['on', 'off']) {
+      const config = {
+        base: { 'sliccstart-auto-install-sliccy': value },
+        floats: { standalone: {} },
+      };
+      expect(resolveFlags(config, null).flags['sliccstart-auto-install-sliccy']).toBe(value);
+      expect(resolveFlags(config, 'standalone').flags['sliccstart-auto-install-sliccy']).toBe(
+        value
+      );
+    }
   });
 });
