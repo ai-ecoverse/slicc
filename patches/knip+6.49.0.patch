@@ -1,9 +1,9 @@
 diff --git a/node_modules/knip/dist/plugins/github-actions/index.js b/node_modules/knip/dist/plugins/github-actions/index.js
-index 395e0d0..8d00013 100644
+index 9dc6b23..7e7b880 100644
 --- a/node_modules/knip/dist/plugins/github-actions/index.js
 +++ b/node_modules/knip/dist/plugins/github-actions/index.js
-@@ -32,7 +32,7 @@ export const resolveConfig = async (config, options) => {
-         for (const step of steps.steps) {
+@@ -43,7 +43,7 @@ export const resolveConfig = async (config, options) => {
+         for (const step of jobSteps) {
              const workingDir = step['working-directory'] ?? jobWorkingDir;
              const dir = join(rootCwd, path && workingDir ? relative(path, workingDir) : workingDir ? workingDir : '.');
 -            if (step.run) {
