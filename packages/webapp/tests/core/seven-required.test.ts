@@ -52,16 +52,15 @@ describe('seven-required', () => {
     delete (globalThis as { localStorage?: unknown }).localStorage;
   });
 
-  // The one test that pins the dark phase. The final six release flips it:
-  // `defaultValue: 'on'`, `userToggleable: false`, and the loop's `false`
-  // becomes `!isSevenRequiredExempt(float)`.
-  it('ships dark: off in the bundle, user-toggleable for QA', () => {
+  // The one test that pins the bundled value. The final six release turned it
+  // on: with no central value, every leader float but the exempt ones is gated.
+  it('ships on in the bundle, not user-toggleable', () => {
     const flag = listFlags().find((f) => f.id === 'seven-required');
-    expect(flag).toMatchObject({ defaultValue: 'off', userToggleable: true });
+    expect(flag).toMatchObject({ defaultValue: 'on', userToggleable: false });
     expect(flag).not.toHaveProperty('floatDefaults');
     for (const float of [...GATED, 'hosted-leader', 'cherry'] as const) {
       initFeatureFlags(float, {});
-      expect(isSevenRequired(float)).toBe(false);
+      expect(isSevenRequired(float), float).toBe(!isSevenRequiredExempt(float));
     }
   });
 

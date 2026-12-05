@@ -139,10 +139,9 @@ describe('graduated flags in wrangler.jsonc', () => {
 });
 
 /**
- * `seven-default` sends new browsers on www to SLICC 7. It merges dark (SLICC 7
- * upgrade plan rev 5, "Cutover order"): off in production's `base`, on in
- * staging's, until the final six release turns production on. Every merge to
- * main deploys production, so a stray "on" here would go live at once.
+ * `seven-default` sends new browsers on www to SLICC 7. The final six release
+ * (SLICC 7 upgrade plan rev 5, "Cutover order") turned production's `base` on,
+ * next to the bundle; staging stays on. "off" in production is the kill switch.
  */
 describe('seven-default in wrangler.jsonc', () => {
   const wrangler = readFileSync(
@@ -155,20 +154,20 @@ describe('seven-default in wrangler.jsonc', () => {
     value: match[1],
   }));
 
-  it('is off in production and on in staging', () => {
+  it('is on in production and in staging', () => {
     expect(staging).toBeGreaterThan(-1);
     expect(entries).toEqual([
-      { env: 'production', value: 'off' },
+      { env: 'production', value: 'on' },
       { env: 'staging', value: 'on' },
     ]);
   });
 });
 
 /**
- * `seven-required` merges DARK (slicc-7-upgrade plan, Cutover order): every
- * merge to main deploys production, so production serves "off" until the final
- * six release flips it, while staging serves "on" for QA. A `base` value
- * outranks the bundled default, so these two entries are what each env runs.
+ * `seven-required` is on since the final six release (slicc-7-upgrade plan,
+ * Cutover order), in production and in staging. A `base` value outranks the
+ * bundled default, so these two entries are what each env runs, and a
+ * production "off" is the kill switch.
  */
 describe('seven-required in wrangler.jsonc', () => {
   // Whole-line comments only (this file has no trailing ones); `//` inside a
@@ -191,9 +190,9 @@ describe('seven-required in wrangler.jsonc', () => {
     return ((await response.json()) as { flags: Record<string, string> }).flags;
   };
 
-  it('serves off in production, for every float', async () => {
+  it('serves on in production, for every float', async () => {
     for (const float of ['standalone', 'cherry', 'hosted-leader']) {
-      expect((await served(parsed.vars.FEATURE_FLAGS, float))['seven-required']).toBe('off');
+      expect((await served(parsed.vars.FEATURE_FLAGS, float))['seven-required']).toBe('on');
     }
   });
 
