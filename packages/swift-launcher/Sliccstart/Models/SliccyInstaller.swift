@@ -8,8 +8,8 @@ enum SliccyRelease {
     // Renovate's sliccy-app custom manager (renovate.json) bumps `tag` and
     // `sha256` together, reading the DMG hash from the release's SHA256SUMS.
     // Keep both literals on adjacent lines so its regex still matches.
-    static let tag = "v7.6.1"
-    static let sha256 = "5e6f9670a910c40b5786c9da385363fde888151813ccb1cfa733f832f9dbe47c"
+    static let tag = "v7.7.5"
+    static let sha256 = "afdb0b0a4fce63f08876e250b428ba1afabd901929ff019bf97c1f2eaaa38d59"
     static let version = String(tag.dropFirst())
     static let minimumOSMajor = 26
     static let notesURL = URL(string: "https://github.com/ai-ecoverse/sliccy-app/releases/tag/\(tag)")!
