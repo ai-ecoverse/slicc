@@ -95,7 +95,7 @@
     "@slicc/shared-ts": "*",
     "@wterm/dom": "0.6.0",
     "@wterm/ghostty": "0.6.0",
-    "lucide": "1.82.0"
+    "lucide": "1.83.0"
   },
   "devDependencies": {
     "@storybook/web-components-vite": "10.6.9",
