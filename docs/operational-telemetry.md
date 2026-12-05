@@ -371,7 +371,11 @@ and emits a run-summary table plus a JSON artifact. That makes npm setup, webapp
 local Worker validation, lifecycle verification, bulk R2 copy, each Wrangler/secret
 attempt, retry waits, and propagation smoke separately measurable.
 
-`.github/workflows/worker-staging.yml` separately gives relevant non-fork pull requests an
+Both staging paths are off since Mon 12-07, when sliccy-ai's `hub/` took over
+`slicc-tray-hub-staging`: `ci.yml` sets `RUN_CLOUDFLARE_STAGING: 'false'` and
+`worker-staging.yml`'s job is `if: false`, so the staging phases below no longer run.
+
+`.github/workflows/worker-staging.yml` separately gave relevant non-fork pull requests an
 early, non-required staging deployment and owns the staging-only APNs secret upload. Those
 runs share the FIFO `staging-mutation-queue` Turnstyle queue with the main CI Worker job
 because the Worker and `slicc-staging` e2b alias are shared singletons. The queue marker

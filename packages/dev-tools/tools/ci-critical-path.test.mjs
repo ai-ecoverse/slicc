@@ -137,17 +137,30 @@ describe('CI critical-path routing', () => {
     expect(e2ePaths).not.toContain('coverage-thresholds.json');
   });
 
-  it('keeps staging deploy and smoke on every trusted PR while path-gating only R2', () => {
+  it('keeps six off the staging Worker since 12-07 while every local gate still runs', () => {
     const header = worker.slice(0, worker.indexOf('    steps:'));
     expect(workerStagingWorkflow).toContain(
       "run-name: 'staging-mutation-queue · Worker staging · PR #${{ github.event.pull_request.number }}'"
     );
+    // The job itself always runs: its local Worker gates feed the required
+    // `ci` check. Only the staging mutation is off, on every event, because
+    // sliccy-ai's `hub/` deploys slicc-tray-hub-staging now.
     expect(header).not.toContain('\n    if:');
-    // Forks and Dependabot-triggered runs get no repository secrets, so both
-    // skip every Cloudflare step instead of failing its credential check.
-    expect(header).toContain(
-      "RUN_CLOUDFLARE_STAGING: ${{ (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.fork == false && github.actor != 'dependabot[bot]')) && (github.event_name != 'merge_group' || needs.changes.outputs.is-queue-leader == 'true') && needs.changes.outputs.is-stacked == 'false' }}"
+    expect(header).toContain("\n      RUN_CLOUDFLARE_STAGING: 'false'\n");
+    for (const gate of [
+      'Build webapp for worker static assets',
+      'Validate worker bundle and asset sizes (dry-run)',
+      'Typecheck',
+      'Test (with coverage threshold gate)',
+    ]) {
+      expect(stepBody(worker, gate), gate).not.toContain('RUN_CLOUDFLARE_STAGING');
+    }
+    // worker-staging.yml never runs its job either.
+    const stagingJob = workerStagingWorkflow.slice(
+      workerStagingWorkflow.indexOf('\n  deploy-staging:'),
+      workerStagingWorkflow.indexOf('\n    steps:')
     );
+    expect(stagingJob).toMatch(/\n {4}if: false\n/);
     expect(header).not.toContain('worker-staging-e2b-slicc-staging');
     expect(workerStagingWorkflow).not.toContain('worker-staging-e2b-slicc-staging');
 
@@ -224,10 +237,6 @@ describe('CI critical-path routing', () => {
     const stackedValidate = stepBody(jobBody('changes', 'lint'), 'Validate stacked output');
     expect(stackedValidate).toContain('if: always()');
     expect(stackedValidate).toContain('true|false');
-
-    expect(worker.slice(0, worker.indexOf('    steps:'))).toContain(
-      "needs.changes.outputs.is-stacked == 'false'"
-    );
 
     const iosTests = jobBody('ios-app-tests', 'global-install');
     expect(iosTests).toContain("needs.changes.outputs.is-stacked == 'false'");

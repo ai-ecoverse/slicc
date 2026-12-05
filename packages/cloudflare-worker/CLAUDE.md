@@ -141,6 +141,11 @@ lacks a `previews/` object-age lifecycle rule. TTL math, token scopes, retries, 
 `serve --bridge`, operator setup:
 [deploying-tray-worker](../../.agents/skills/deploying-tray-worker/SKILL.md). Extension: ai-ecoverse/slicc-extension.
 
+**Staging is sliccy-ai's since 12-07:** its `hub/` deploys `slicc-tray-hub-staging`, so CI
+no longer does (`RUN_CLOUDFLARE_STAGING: 'false'` in `ci.yml`, `worker-staging.yml` is
+`if: false`), and the `--env staging` deploy above would overwrite it. CI still runs every
+local Worker gate.
+
 **Hub bundle release asset:** every release attaches `slicc-tray-hub-<version>.tgz`, which
 sliccy-ai vendors to deploy `slicc-tray-hub` itself. `publish-worker.sh` packages the bundles
 its own `wrangler deploy --outdir` calls uploaded (dry-run bundles when nothing deploys), both

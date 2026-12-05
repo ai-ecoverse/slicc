@@ -363,6 +363,8 @@ What runs on a stack:
   `worker-staging.yml`. Stacked runs still build, dry-run, typecheck, and
   coverage-gate the Worker; they skip turnstyle, R2 archive, deploy,
   secrets, and smoke. `worker-staging.yml` stays `branches: [main]`.
+  Since 12-07 no run mutates staging (`RUN_CLOUDFLARE_STAGING: 'false'`,
+  `worker-staging.yml` is `if: false`): sliccy-ai's `hub/` owns it.
 
 CI measures a stacked PR's first-load delta against its own base
 (`origin/<base>`). Locally on a stack, pass `--baseline=origin/<parent>` to

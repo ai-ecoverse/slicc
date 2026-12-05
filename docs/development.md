@@ -426,6 +426,14 @@ Nothing else is required for CI configuration:
 
 ### Workflow behavior
 
+**Six's staging deploys are off since Mon 12-07.** sliccy-ai's `hub/` owns
+`slicc-tray-hub-staging` (slicc-7-upgrade plan, Cutover order), so `ci.yml` sets
+`RUN_CLOUDFLARE_STAGING: 'false'` and every staging step in its
+`cloudflare-worker` job skips, and `worker-staging.yml`'s job is `if: false`.
+The local Worker gates (webapp build, dry-run bundle and asset sizes,
+typecheck, coverage, `bundle-size`) still run on every PR and merge group. The
+staging bullets below describe the skipped steps.
+
 - `.github/workflows/ci.yml`
   - builds, validates, deploys, and smoke-tests the staging Worker on every non-fork pull request; fork PRs still run the local Worker gates because GitHub withholds deployment secrets
   - on `merge_group`, only the queue leader (position 1) mutates staging (turnstyle + deploy + smoke); other candidates still dry-run and unit-test so parallel queue builds do not serialize on `staging-mutation-queue`

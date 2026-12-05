@@ -52,10 +52,9 @@ your branch.** `slicc-server` and Sliccstart point Chrome at the production
 hosted origin. A follower loaded from `www.sliccy.ai` is running _released_
 code; your branch is not in it, and every observation is meaningless.
 
-Your branch reaches an origin two ways: the local wrangler the harness runs
-(`http://localhost:8787`), or the staging worker once CI's
-`worker-staging.yml` deploys the PR (it triggers on `packages/cloudflare-worker/**`,
-`packages/cloud-core/**`, `packages/webapp/{src/,}providers/**`).
+Your branch reaches an origin one way: the local wrangler the harness runs
+(`http://localhost:8787`). CI stopped deploying PRs to the staging worker on
+12-07; sliccy-ai's `hub/` owns staging since.
 
 Verify at runtime, never by scanning bundles — Vite's dynamic chunks defeat a
 naive asset crawl and will tell you code is absent when it is present. Assert
