@@ -393,7 +393,9 @@ which the hub inlines.
 
 `SLICC_WORKER_DEPLOY=off` (default `on`) skips the e2b template, lifecycle gate, secrets,
 deploys and smoke tests, but keeps the R2 asset refresh (`upload-assets-to-r2.mjs`) and
-the archive. It is the switch for retiring six's deploys once sliccy-ai deploys the hub.
+the archive. The release passes it since the final SLICC 6 release (12-09): the
+`publish:worker` step of `.releaserc.json`'s `publishCmd` sets it, because sliccy-ai
+deploys the hub now. Every later release is `gate: "off"` and `deployed: false`.
 The archive and `release-artifacts.json` are written before `@semantic-release/github`
 uploads `artifacts/release/*`, because exec's `publishCmd` runs first.
 

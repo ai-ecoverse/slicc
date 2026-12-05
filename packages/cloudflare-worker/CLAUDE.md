@@ -146,7 +146,8 @@ sliccy-ai vendors to deploy `slicc-tray-hub` itself. `publish-worker.sh` package
 its own `wrangler deploy --outdir` calls uploaded (dry-run bundles when nothing deploys), both
 configs, `dist/ui` as uploaded, `manifest.json` and `SHA256SUMS`. Entry: `hub/index.js`, one
 module (`no_bundle`, no `find_additional_modules`). `SLICC_WORKER_DEPLOY=off` stops deploys
-but keeps R2 and the archive. Layout + manifest schema:
+but keeps R2 and the archive; `.releaserc.json` passes it since 12-09 (sliccy-ai deploys the
+hub), and `worker.yml` is `if: false`. Layout + manifest schema:
 [docs § Hub bundle](../../docs/cloudflare-worker-details.md#hub-bundle-asset).
 
 ## Operational Notes
