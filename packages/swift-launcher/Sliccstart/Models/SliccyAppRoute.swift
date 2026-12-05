@@ -43,7 +43,7 @@ enum SliccyRouteError: LocalizedError {
         switch self {
         case .unsuitableApp:
             "Sliccy was found but could not be verified as a compatible installed app. "
-                + "Install a signed release in Applications, then try again. Keep using Sliccstart meanwhile."
+                + "Install a signed release in Applications, eject or remove any other copy, then try again."
         case .launchFailed:
             "Sliccy did not confirm a successful launch of the verified app. Sliccstart is still available; try opening Sliccy in Finder."
         case .notRunning:
@@ -73,10 +73,7 @@ actor SliccyAppRoute {
         }
         var exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
         var launch: (URL) async throws -> Bool = { url in
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.activates = true
-            configuration.allowsRunningApplicationSubstitution = false
-            let app = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+            let app = try await NSWorkspace.shared.openApplication(at: url, configuration: SliccyAppRoute.launchConfiguration())
             return !app.isTerminated && app.bundleIdentifier == "ai.sliccy.mac"
                 && app.bundleURL?.resolvingSymlinksInPath() == url.resolvingSymlinksInPath()
         }
@@ -102,6 +99,20 @@ actor SliccyAppRoute {
 
     private let services: Services
     init(services: Services = Services()) { self.services = services }
+
+    /// Passed to Sliccy when Sliccstart opens it, so Sliccy can take over
+    /// from Sliccstart (the SLICC 6 profile, mounts, startup preference).
+    /// macOS hands launch arguments only to a newly started instance; an
+    /// already running Sliccy is activated without them.
+    static let handoffArgument = "--from-sliccstart"
+
+    static func launchConfiguration() -> NSWorkspace.OpenConfiguration {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        configuration.allowsRunningApplicationSubstitution = false
+        configuration.arguments = [handoffArgument]
+        return configuration
+    }
 
     func discover() async throws -> SliccyApplication? {
         var suitable: [SliccyApplication] = []

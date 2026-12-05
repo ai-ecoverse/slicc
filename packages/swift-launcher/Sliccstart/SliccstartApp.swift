@@ -64,6 +64,9 @@ final class SliccstartAppDelegate: NSObject, NSApplicationDelegate {
         onRouteError: { LauncherErrorReport.report(.sliccyRoute, $0) },
         onInstallError: { LauncherErrorReport.report(.sliccyInstall, $0) }
     )
+    /// The retired window's behavior: install Sliccy, or send this Mac to
+    /// SLICC in the browser. Shared by the window and Settings → Sliccy.
+    @MainActor lazy var retirement = SliccstartRetirement(offer: sliccyOffer)
 
     /// Feeds the Cones & Scoops widget. Dials the leader only when a widget is
     /// actually installed — see `WidgetTrayObserver`. `@MainActor` and lazy so
@@ -84,17 +87,18 @@ final class SliccstartAppDelegate: NSObject, NSApplicationDelegate {
     )
     /// Created on the first incoming link (only reachable while Sliccstart is
     /// the default web browser, or the handler for an HTML document) and kept
-    /// afterwards, so its queue survives a burst of clicks.
-    @MainActor private var urlRouter: IncomingURLRouter?
+    /// afterwards, so it offers Sliccy as the default browser once per run.
+    @MainActor private(set) var urlRouter: IncomingURLRouter?
+    /// Stands in for LaunchServices in tests; `nil` routes through the real one.
+    @MainActor var urlRouterServices: IncomingURLRouter.Services?
 
-    /// Links macOS routes to us because we hold the http/https handler role.
-    /// Sliccstart shows no web content itself, so each one becomes a tab in
-    /// the SLICC leader browser — started on demand when it isn't running.
+    /// Links macOS routes to us because we still hold the http/https handler
+    /// role. Sliccstart is retired and starts no browser of its own, so each
+    /// one goes to Sliccy, or to Chrome where Sliccy cannot run.
     func application(_ application: NSApplication, open urls: [URL]) {
         log.info("application(open:): \(urls.count, privacy: .public) url(s)")
-        let process = sliccProcess
         Task { @MainActor in
-            let router = urlRouter ?? IncomingURLRouter(process: process)
+            let router = urlRouter ?? IncomingURLRouter(services: urlRouterServices ?? .live(offer: sliccyOffer))
             urlRouter = router
             await router.handle(urls)
         }
@@ -135,7 +139,7 @@ struct SliccstartApp: App {
         WindowGroup {
             RootView(
                 model: appDelegate.model, appUpdater: appDelegate.appUpdater,
-                sliccyOffer: appDelegate.sliccyOffer
+                retirement: appDelegate.retirement
             )
             .frame(width: 340)
             .optelAutoInstrument(appID: optelAppID)
@@ -158,9 +162,9 @@ struct SliccstartApp: App {
         Settings {
             SettingsView(
                 fileProviderCoordinator: appDelegate.fileProviderCoordinator,
-                sliccyOffer: appDelegate.sliccyOffer
+                retirement: appDelegate.retirement
             )
-            .task { await appDelegate.sliccyOffer.refreshInstalledApp() }
+            .task { await appDelegate.retirement.refresh() }
         }
     }
 }
