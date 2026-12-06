@@ -47,7 +47,7 @@ enum SecretNameValidator {
 
 struct SettingsView: View {
     var fileProviderCoordinator: FileProviderCoordinator
-    var sliccyOffer = SliccyOffer()
+    var retirement = SliccstartRetirement(offer: SliccyOffer())
 
     var body: some View {
         TabView {
@@ -59,7 +59,8 @@ struct SettingsView: View {
                 .tabItem { Label("Mounts", systemImage: "externaldrive") }
             SecretsSettingsView()
                 .tabItem { Label("Secrets", systemImage: "key.fill") }
-            SliccyOfferView(offer: sliccyOffer)
+            SliccstartRetiredView(retirement: retirement)
+                .frame(width: 420)
                 .tabItem { Label("Sliccy", systemImage: "info.circle") }
         }
     }
@@ -280,25 +281,21 @@ struct MountsSettingsView: View {
 
 struct StartupSettingsView: View {
     var fileProviderCoordinator: FileProviderCoordinator
-    /// Injected so the "this build won't auto-launch" caption is renderable;
-    /// a test process never runs from `/Applications`.
-    var isInstalledLocation: Bool = StartupPreference.isInstalledLocation()
     @AppStorage(StartupPreference.enabledKey) private var launchAtStartup = false
     @State private var topBrowserName: String?
     @State private var isDefaultBrowser = false
-    @State private var isRequestingDefaultBrowser = false
 
-    /// Auto-launch only runs from the installed app, so a build that cannot
-    /// honour the checkbox has to say so rather than look broken.
-    static func launchCaption(isInstalled: Bool) -> String {
-        let base =
-            "Launches the browser at the top of your Browsers list. Drag to reorder that list in the main window to change which one starts."
-        guard isInstalled else {
-            return base
-                + " This copy runs from outside your Applications folder, so it will not auto-launch — move Sliccstart to Applications to enable it."
-        }
-        return base
-    }
+    /// The retired Sliccstart starts no browser at startup. The stored
+    /// preference is kept, disabled, rather than cleared.
+    static let retiredLaunchCaption = "Sliccstart is retired and no longer starts a browser at startup."
+
+    /// The default-browser section is no longer an offer to take the role,
+    /// only an explanation while Sliccstart still holds it.
+    static func showsDefaultBrowserSection(isDefaultBrowser: Bool) -> Bool { isDefaultBrowser }
+
+    static let defaultBrowserCaption =
+        "Sliccstart hands links from other apps to Sliccy, or to Chrome where Sliccy isn't installed or can't run. "
+        + "Choose another default browser in System Settings → Desktop & Dock."
 
     var body: some View {
         Form {
@@ -309,7 +306,8 @@ struct StartupSettingsView: View {
                     Text("Launch top browser on startup")
                 }
             }
-            Text(StartupSettingsView.launchCaption(isInstalled: isInstalledLocation))
+            .disabled(true)
+            Text(StartupSettingsView.retiredLaunchCaption)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Divider()
@@ -329,12 +327,9 @@ struct StartupSettingsView: View {
             )
             .font(.caption)
             .foregroundStyle(.secondary)
-            // Only offered alongside auto-launch: as the default browser
-            // Sliccstart hands every link to the leader browser, so without a
-            // leader waiting at startup the links would have nowhere to go.
-            // Still shown once the role is held, so turning auto-launch back
-            // off never hides the fact that Sliccstart owns web links.
-            if launchAtStartup || isDefaultBrowser {
+            // Retired: no longer an offer to take the role, only an
+            // explanation of where links go while Sliccstart still holds it.
+            if StartupSettingsView.showsDefaultBrowserSection(isDefaultBrowser: isDefaultBrowser) {
                 Divider()
                 defaultBrowserSection
             }
@@ -358,37 +353,14 @@ struct StartupSettingsView: View {
         }
     }
 
-    @ViewBuilder
     private var defaultBrowserSection: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Default web browser")
-                Text(defaultBrowserCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer()
-            Button(isDefaultBrowser ? "Enabled" : "Make Default") {
-                Task {
-                    isRequestingDefaultBrowser = true
-                    isDefaultBrowser = await DefaultBrowserRegistration.makeDefault()
-                    isRequestingDefaultBrowser = false
-                }
-            }
-            .disabled(isDefaultBrowser || isRequestingDefaultBrowser || !DefaultBrowserRegistration.isRegistrable)
-            .accessibilityIdentifier("make-default-browser")
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Default web browser")
+            Text(StartupSettingsView.defaultBrowserCaption)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private var defaultBrowserCaption: String {
-        if isDefaultBrowser {
-            return "Links from other apps open as tabs in your SLICC browser session."
-        }
-        if !DefaultBrowserRegistration.isRegistrable {
-            return "Available in the installed Sliccstart.app — this build runs from a source checkout."
-        }
-        return "Sliccstart takes over web links and opens each one in the SLICC browser, starting it first if needed. macOS will ask you to confirm."
     }
 }
 

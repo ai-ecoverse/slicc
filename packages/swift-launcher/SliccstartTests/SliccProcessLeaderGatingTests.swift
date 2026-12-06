@@ -106,19 +106,19 @@ final class SliccProcessLeaderGatingTests: XCTestCase {
     }
 
     func testLaunchBrowserFollowerRejectsNonBrowserTarget() {
-        let proc = SliccProcess()
+        let proc = SliccProcess(sessionPolicy: .accepting)
         XCTAssertThrowsError(
             try proc.launchBrowserFollower(makeElectron(), joinUrl: "https://x.test/join/a.b")
         )
     }
 
     func testLaunchBrowserFollowerRejectsEmptyJoinURL() {
-        let proc = SliccProcess()
+        let proc = SliccProcess(sessionPolicy: .accepting)
         XCTAssertThrowsError(try proc.launchBrowserFollower(makeBrowser(), joinUrl: ""))
     }
 
     func testLaunchBrowserFollowerNoOpsWhenBrowserAlreadyRunning() throws {
-        let proc = SliccProcess()
+        let proc = SliccProcess(sessionPolicy: .accepting)
         let browser = makeBrowser()
         let helper = try launchSleeper()
         addTeardownBlock { if helper.isRunning { helper.terminate() } }

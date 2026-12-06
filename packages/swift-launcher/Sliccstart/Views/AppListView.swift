@@ -409,96 +409,22 @@ struct AppListView: View {
         if !keepError { terminalLaunchError = nil }
     }
 
-    @ViewBuilder
     private var updateButton: some View {
-        if isBundledBuild {
-            fullUpdateButton
-        } else {
-            Button("Update") { onUpdate() }
-                .buttonStyle(.borderless).font(.caption)
-                .accessibilityIdentifier("update")
-        }
+        UpdateButton(
+            appUpdater: appUpdater,
+            updateCheckStatus: updateCheckStatus,
+            hasRecentAgentActivity: hasRecentAgentActivity,
+            isBundledBuild: isBundledBuild,
+            onCheckForUpdates: onCheckForUpdates,
+            onUpdate: onUpdate,
+            onBeginUpdate: onBeginUpdate
+        )
     }
 
-    @ViewBuilder
-    private var fullUpdateButton: some View {
-        if let bundle = downloadedUpdateBundle {
-            if let version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String, !version.isEmpty {
-                Button("Restart to Update to v\(version)") {
-                    onBeginUpdate()
-                    appUpdater.install(bundle)
-                }
-                .buttonStyle(.borderless).font(.caption)
-                .foregroundStyle(fullUpdateTint)
-                .accessibilityIdentifier("restart-to-update")
-            } else {
-                Button("Restart to Update") {
-                    onBeginUpdate()
-                    appUpdater.install(bundle)
-                }
-                .buttonStyle(.borderless).font(.caption)
-                .foregroundStyle(fullUpdateTint)
-                .accessibilityIdentifier("restart-to-update")
-            }
-        } else {
-            checkForUpdatesButton
-        }
-    }
-
-    @ViewBuilder
-    private var checkForUpdatesButton: some View {
-        Button(updateCheckStatus.buttonTitle) { onCheckForUpdates() }
-            .buttonStyle(.borderless).font(.caption)
-            .disabled(!updateCheckStatus.allowsRetry)
-            .foregroundStyle(updateCheckStatusTint)
-            .help(updateCheckStatus.detail ?? "")
-            .accessibilityIdentifier("check-for-updates")
-    }
-
-    private var updateCheckStatusTint: AnyShapeStyle {
-        switch updateCheckStatus {
-        case .idle:
-            return AnyShapeStyle(.primary)
-        case .checking, .upToDate:
-            return AnyShapeStyle(.secondary)
-        case .noInstallableRelease, .translocated, .rateLimited:
-            return AnyShapeStyle(Color.orange)
-        case .failed:
-            return AnyShapeStyle(Color.red)
-        }
-    }
-
-    /// Whether restarting into a staged update should be encouraged right now.
-    ///
-    /// Split out of the computed tint so every branch is assertable: the
-    /// restart button is `.borderless`, which macOS renders through AppKit,
-    /// and an AppKit-backed control draws nothing under `ImageRenderer` — so a
-    /// render comparison cannot see this at all. (A test that only rendered
-    /// the two states passed while the tint was unreachable; see
-    /// `AppListViewRenderTests`.)
-    enum UpdateAffordance: Equatable {
-        /// Nothing is mid-run; restarting is safe to suggest.
-        case ready
-        /// An agent has been active recently — restarting would interrupt it.
-        case discouraged
-    }
+    typealias UpdateAffordance = UpdateButton.UpdateAffordance
 
     static func updateAffordance(hasRecentAgentActivity: Bool) -> UpdateAffordance {
-        hasRecentAgentActivity ? .discouraged : .ready
-    }
-
-    private var fullUpdateTint: AnyShapeStyle {
-        switch AppListView.updateAffordance(hasRecentAgentActivity: hasRecentAgentActivity) {
-        case .discouraged:
-            return AnyShapeStyle(.secondary)
-        case .ready:
-            return AnyShapeStyle(Color.green)
-        }
-    }
-
-    private var downloadedUpdateBundle: Bundle? {
-        if case .downloaded(_, _, let bundle) = appUpdater.state { return bundle }
-        return nil
+        UpdateButton.updateAffordance(hasRecentAgentActivity: hasRecentAgentActivity)
     }
 }
 

@@ -56,6 +56,8 @@ final class LauncherModel {
     private let isBundledBuild: () -> Bool
     private let startupLaunchEnabled: () -> Bool
     private let savedBrowserOrder: () -> [String]
+    /// `.live` refuses every entry point that would start a new session.
+    let sessionPolicy: NewSessionPolicy
 
     // MARK: - Window state
 
@@ -96,7 +98,8 @@ final class LauncherModel {
         startupLaunchEnabled: @escaping () -> Bool = {
             StartupPreference.shouldAutoLaunch(defaults: .standard)
         },
-        savedBrowserOrder: @escaping () -> [String] = { AppOrderStore().load(AppOrderStore.browserKey) }
+        savedBrowserOrder: @escaping () -> [String] = { AppOrderStore().load(AppOrderStore.browserKey) },
+        sessionPolicy: NewSessionPolicy = .live
     ) {
         self.process = process
         self.sessionStore = sessionStore
@@ -112,6 +115,7 @@ final class LauncherModel {
         self.isBundledBuild = isBundledBuild
         self.startupLaunchEnabled = startupLaunchEnabled
         self.savedBrowserOrder = savedBrowserOrder
+        self.sessionPolicy = sessionPolicy
     }
 
     // MARK: - Startup
@@ -187,6 +191,10 @@ final class LauncherModel {
     /// is enabled. The browser is the head of the (reorderable) Browsers list.
     /// Failures are logged but never block startup.
     func autoLaunchConfiguredBrowser() {
+        guard sessionPolicy.admits(.autoLaunch) else {
+            log.info("autoLaunch: refused — Sliccstart is retired")
+            return
+        }
         guard startupLaunchEnabled() else { return }
         guard let target = AppOrdering.topBrowser(in: targets, savedOrder: savedBrowserOrder()) else {
             log.info("autoLaunch: no browser available to launch")
@@ -204,6 +212,7 @@ final class LauncherModel {
     // MARK: - Launching
 
     func launchStandalone(_ target: AppTarget) {
+        guard admitted(.standalone) else { return }
         log.info("onLaunchStandalone: \(target.name, privacy: .public)")
         do {
             try process.launchStandalone(target)
@@ -215,6 +224,7 @@ final class LauncherModel {
     }
 
     func launchBrowserFollower(_ target: AppTarget, joinUrl: String) {
+        guard admitted(.browserFollower) else { return }
         log.info("onLaunchBrowserFollower: \(target.name, privacy: .public)")
         do {
             try process.launchBrowserFollower(target, joinUrl: joinUrl)
@@ -226,6 +236,7 @@ final class LauncherModel {
     }
 
     func handleElectronLaunch(_ target: AppTarget) {
+        guard admitted(.electron) else { return }
         process.refreshRuntimeStates(for: [target])
         let state = process.runtimeState(
             for: target,
@@ -255,6 +266,7 @@ final class LauncherModel {
     }
 
     func launchElectron(_ target: AppTarget, forceRestartExistingApp: Bool = false) {
+        guard admitted(.electron) else { return }
         do {
             try process.launchWithElectronApp(
                 target,
@@ -326,6 +338,31 @@ final class LauncherModel {
         showAlert = true
     }
 
+    /// The refusal is explained, not reported: a retired launcher declining
+    /// to start a session is the intended outcome, not a fault.
+    private func admitted(_ entryPoint: SessionEntryPoint) -> Bool {
+        guard sessionPolicy.admits(entryPoint) else {
+            log.info("refused \(entryPoint.rawValue, privacy: .public): Sliccstart is retired")
+            showError(RetiredSliccstart.refusalMessage)
+            return false
+        }
+        return true
+    }
+
+    // MARK: - Sessions that outlived the update
+
+    /// Sessions the previous Sliccstart left running and this one reattached.
+    /// They keep running until they are stopped here, or their app quits.
+    var runningSessions: [AppTarget] {
+        let running = process.runningSessionIDs
+        return targets.filter { running.contains($0.id) }
+    }
+
+    func stopSession(_ target: AppTarget) {
+        log.info("stopSession: \(target.name, privacy: .public)")
+        process.stop(target)
+    }
+
     // MARK: - Updates
 
     /// Runs an update check and records the outcome so the footer can report
@@ -363,6 +400,7 @@ final class LauncherModel {
     /// Re-run the SLICC runtime bootstrap (unbundled builds only). Drops back
     /// to the setup screen for the duration.
     func updateRuntime() async {
+        guard admitted(.updateRuntime) else { return }
         isReady = false
         do {
             try await bootstrapper.update()

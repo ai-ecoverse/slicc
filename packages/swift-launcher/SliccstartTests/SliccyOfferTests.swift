@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 import XCTest
 
 @testable import Sliccstart
@@ -90,32 +89,6 @@ final class SliccyOfferTests: XCTestCase {
         XCTAssertFalse(subject.isDismissed)
     }
 
-    func testBannerDisappearsWhenDismissedOrUnsupported() {
-        let visible = offer()
-        let dismissed = offer()
-        dismissed.setDismissed(true)
-        ViewHosting.assertRendersDifferently(
-            SliccyOfferBanner(offer: visible), SliccyOfferBanner(offer: dismissed),
-            width: 340, height: 140
-        )
-        XCTAssertEqual(
-            ViewHosting.digest(of: SliccyOfferBanner(offer: dismissed), width: 340, height: 140),
-            ViewHosting.digest(of: SliccyOfferBanner(offer: offer(major: 25)), width: 340, height: 140)
-        )
-    }
-
-    func testDetailsExplainUnsupportedMacAndBrowserOpenFailure() {
-        ViewHosting.assertRendersDifferently(
-            SliccyOfferView(offer: offer()), SliccyOfferView(offer: offer(silicon: false)),
-            width: 420, height: 520
-        )
-        let failed = offer(open: { _ in false })
-        failed.openReleases()
-        ViewHosting.assertRendersDifferently(
-            SliccyOfferView(offer: offer()), SliccyOfferView(offer: failed),
-            width: 420, height: 520
-        )
-    }
     func testExplicitInstallationDoesNotOpenAppAndDismissesOnlyAfterSuccess() async {
         var opened: [URL] = []
         let destination = URL(fileURLWithPath: "/tmp/test-only/Sliccy.app")
@@ -195,10 +168,10 @@ final class SliccyOfferTests: XCTestCase {
                 return URL(fileURLWithPath: "/tmp/test-only/Sliccy.app")
             }
         )
-        let idle = ViewHosting.digest(of: SliccyOfferView(offer: subject), width: 420, height: 560)
+        XCTAssertFalse(subject.isInstalling)
         let task = subject.startInstallation()
         await fulfillment(of: [began], timeout: 2)
-        XCTAssertNotEqual(idle, ViewHosting.digest(of: SliccyOfferView(offer: subject), width: 420, height: 560))
+        XCTAssertTrue(subject.isInstalling)
         subject.cancelInstallation()
         await task?.value
         XCTAssertNil(subject.installError)

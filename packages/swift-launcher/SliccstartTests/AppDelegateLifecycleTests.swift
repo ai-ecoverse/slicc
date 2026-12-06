@@ -105,8 +105,18 @@ final class AppDelegateLifecycleTests: XCTestCase {
         XCTAssertTrue(delegate.model.fileProviderCoordinator === delegate.fileProviderCoordinator)
     }
 
-    func testIncomingLinksAreRoutedThroughTheLeaderBrowser() async {
+    func testIncomingLinksGoToSliccyAndNeverStartASession() async {
         let (delegate, process, _) = makeDelegate()
+        let opened = OpenedLinks()
+        let sliccy = URL(fileURLWithPath: "/Applications/Sliccy.app")
+        delegate.urlRouterServices = IncomingURLRouter.Services(
+            runnableSliccy: { sliccy },
+            fallbackBrowser: { nil },
+            open: { urls, app, _ in opened.record(urls, in: app) },
+            sliccstartIsDefaultBrowser: { false },
+            offerDefaultBrowser: { _ in XCTFail("Sliccstart is not the default here") },
+            report: { XCTFail("unexpected report: \($0)") }
+        )
 
         delegate.application(
             NSApplication.shared,
@@ -115,13 +125,29 @@ final class AppDelegateLifecycleTests: XCTestCase {
         // The router is built and driven on a hop to the main actor.
         for _ in 0..<8 { await Task.yield() }
 
-        // With no leader running the router starts one rather than dropping
-        // the link — the launcher holds the http/https handler role.
-        XCTAssertTrue(
-            process.standaloneLaunches.count + process.openedUrls.count > 0
-                || process.isLeaderReadyCalls > 0,
-            "an incoming link must reach the leader path, not be swallowed"
-        )
+        XCTAssertEqual(opened.apps, [sliccy])
+        XCTAssertEqual(opened.linkCount, 2)
+        XCTAssertNotNil(delegate.urlRouter, "kept, so the default-browser offer is made once per run")
+        XCTAssertTrue(process.standaloneLaunches.isEmpty, "a link must never start a SLICC browser")
+    }
+
+    func testTheDelegateBuildsARetiredLauncher() {
+        let delegate = SliccstartAppDelegate()
+        XCTAssertEqual(delegate.sliccProcess.sessionPolicy, .refusing)
+        XCTAssertEqual(delegate.model.sessionPolicy, .refusing)
+        XCTAssertTrue(delegate.retirement.offer === delegate.sliccyOffer)
+    }
+}
+
+/// What the stubbed LaunchServices was asked to open.
+@MainActor
+private final class OpenedLinks {
+    private(set) var apps: [URL] = []
+    private(set) var linkCount = 0
+
+    func record(_ urls: [URL], in app: URL) {
+        apps.append(app)
+        linkCount += urls.count
     }
 }
 

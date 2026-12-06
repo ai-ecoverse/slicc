@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resolveFlags } from '../src/flags.js';
 import { handleWorkerRequest } from '../src/index.js';
 import { makeEnv } from './helpers/fake-env.js';
 
@@ -200,5 +201,46 @@ describe('seven-required in wrangler.jsonc', () => {
   it('serves on in staging', async () => {
     const staging = parsed.env.staging.vars.FEATURE_FLAGS;
     expect((await served(staging, 'standalone'))['seven-required']).toBe('on');
+  });
+});
+
+/**
+ * Sliccstart reads `sliccstart-auto-install-sliccy` straight from `/api/flags`
+ * and installs Sliccy when the key is missing, so the key must exist in every
+ * env for "off" to be able to pause anything. It merges with the final
+ * Sliccstart (12-09), on in production and staging; "off" is the kill switch.
+ */
+describe('sliccstart-auto-install-sliccy in wrangler.jsonc', () => {
+  const wrangler = readFileSync(
+    fileURLToPath(new URL('../wrangler.jsonc', import.meta.url).href),
+    'utf-8'
+  );
+  const staging = wrangler.indexOf('"staging": {');
+  const entries = [...wrangler.matchAll(/"sliccstart-auto-install-sliccy":\s*"([^"]*)"/g)].map(
+    (match) => ({
+      env: (match.index ?? 0) < staging ? 'production' : 'staging',
+      value: match[1],
+    })
+  );
+
+  it('is on in production and in staging', () => {
+    expect(staging).toBeGreaterThan(-1);
+    expect(entries).toEqual([
+      { env: 'production', value: 'on' },
+      { env: 'staging', value: 'on' },
+    ]);
+  });
+
+  it('reaches Sliccstart through the base profile it reads, on and off', () => {
+    for (const value of ['on', 'off']) {
+      const config = {
+        base: { 'sliccstart-auto-install-sliccy': value },
+        floats: { standalone: {} },
+      };
+      expect(resolveFlags(config, null).flags['sliccstart-auto-install-sliccy']).toBe(value);
+      expect(resolveFlags(config, 'standalone').flags['sliccstart-auto-install-sliccy']).toBe(
+        value
+      );
+    }
   });
 });
