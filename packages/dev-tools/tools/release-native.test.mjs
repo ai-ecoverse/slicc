@@ -26,6 +26,8 @@ import {
   decideWorkerGating,
   getChangedFiles,
   IOS_PATH_PREFIXES,
+  IOS_SCRIPT_CMD,
+  IOS_TESTFLIGHT_UPLOAD,
   isFirstRelease,
   isRoutesReconcileOnlyFailure,
   MACOS_PATH_PREFIXES,
@@ -631,6 +633,35 @@ describe('main native gate — dry-run', () => {
       warnSpy.mockRestore();
     }
     expect(writeFileSync).not.toHaveBeenCalled();
+  });
+
+  it('never uploads to TestFlight, even when the iOS gate is open', () => {
+    // SliccFollower is retired with SLICC 6. A first release (every gate open)
+    // and an iOS-only change both open the iOS gate; neither reaches the
+    // TestFlight script, while macOS and the CLI binaries still build.
+    expect(IOS_TESTFLIGHT_UPLOAD).toBe(false);
+    execFileSync
+      .mockReset()
+      .mockReturnValueOnce('fix(ios): a SliccFollower fix\n')
+      .mockReturnValueOnce('packages/ios-app/SliccFollower/App.swift\n');
+    const logs = [];
+    const logSpy = vi.spyOn(console, 'log').mockImplementation((m) => logs.push(String(m)));
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(main(['--last=', '--next=9.9.9', '--dry-run'])).toBe(0);
+      expect(main(['--last=v6.262.1', '--next=6.262.2', '--dry-run'])).toBe(0);
+    } finally {
+      logSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+    expect(logs.filter((l) => l.includes(IOS_SCRIPT_CMD) || l.includes('TestFlight ipa'))).toEqual(
+      []
+    );
+    expect(logs.filter((l) => l.includes('Skipping the iOS TestFlight upload'))).toHaveLength(2);
+    expect(logs.some((l) => l.includes('would build macOS (Sliccstart DMG + update ZIP)'))).toBe(
+      true
+    );
+    expect(logs.some((l) => l.includes('would build slicc CLI'))).toBe(true);
   });
 });
 

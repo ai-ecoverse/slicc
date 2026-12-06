@@ -631,7 +631,11 @@ output (the square grid is locked at 1:1.595; DTG printing wants
 `packages/dev-tools/tools/release-plan.mjs` (Linux preflight) +
 `release-native.mjs` gate macOS/iOS packaging, the `slicc` Go CLI
 (`packages/slicc-cli/sign-and-package.sh`), the worker
-publish, and `@ai-ecoverse/cherry`. (`@ai-ecoverse/biome-jsh` moved to
+publish, and `@ai-ecoverse/cherry`. Since the final SLICC 6 release
+(12-09) the iOS TestFlight upload is off (`IOS_TESTFLIGHT_UPLOAD`) and the
+release passes `SLICC_WORKER_DEPLOY=off` to `publish:worker`, so nothing
+deploys; the Sliccstart build, the CLI binaries, npm and the hub archive
+still ship. (`@ai-ecoverse/biome-jsh` moved to
 ai-ecoverse/slicc-jsh, which publishes it now.)
 
 `tools/merge-queue-busy.mjs` (+ `merge-queue-lib.mjs`) defers Release

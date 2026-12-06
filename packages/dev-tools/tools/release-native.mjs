@@ -98,6 +98,11 @@ export const MACOS_SCRIPT_CMD =
   'chmod +x packages/swift-launcher/sign-and-package.sh && packages/swift-launcher/sign-and-package.sh';
 export const IOS_SCRIPT_CMD =
   'chmod +x packages/ios-app/scripts/package-and-upload-testflight.sh && packages/ios-app/scripts/package-and-upload-testflight.sh';
+// Off since the final SLICC 6 release (12-09): SliccFollower gets no further
+// TestFlight build (slicc-7-upgrade plan, decided 12-03). The iOS gate is
+// still computed and logged, but nothing is archived or uploaded, whatever
+// changed. CI keeps building and testing the app on every PR.
+export const IOS_TESTFLIGHT_UPLOAD = false;
 // Build + Developer ID-sign + notarize the Go CLI binaries, staging them into
 // artifacts/release/ (attached by @semantic-release/github). Reuses the cert +
 // notarytool creds already set up in the macOS release job. The version env is
@@ -347,9 +352,10 @@ Behavior:
   - First release (empty tag): run the gated step(s) unconditionally.
   - Default (no --gate): diff <tag> against HEAD (or HEAD^ for a generated release commit)
     and build macOS only if one of
-    ${MACOS_PATH_PREFIXES.join(', ')} changed, iOS only if
-    ${IOS_PATH_PREFIXES.join(', ')} changed, and the signed + notarized slicc CLI
-    binaries only if ${SLICC_CLI_PATH_PREFIXES.join(', ')} changed.
+    ${MACOS_PATH_PREFIXES.join(', ')} changed, and the signed + notarized slicc CLI
+    binaries only if ${SLICC_CLI_PATH_PREFIXES.join(', ')} changed. The iOS TestFlight
+    upload is off (SliccFollower is retired with SLICC 6): a change to
+    ${IOS_PATH_PREFIXES.join(', ')} is logged, not shipped.
   - --gate=worker: use the same resolved diff ref and print deploy only if one of
     ${WORKER_PATH_PREFIXES.join(', ')} changed.
   - --gate=cherry[-version]: use the same resolved diff ref and bump / publish
@@ -441,8 +447,9 @@ function classifyDeployLogFile(path) {
   return isRoutesReconcileOnlyFailure(text) ? 'routes-only' : 'fatal';
 }
 
-// Default native gate: build macOS (+ known-good pointer), iOS, and the signed
-// slicc CLI binaries per their change-since-last-tag decisions. Extracted from
+// Default native gate: build macOS (+ known-good pointer), iOS (off, see
+// IOS_TESTFLIGHT_UPLOAD), and the signed slicc CLI binaries per their
+// change-since-last-tag decisions. Extracted from
 // main() to keep its cognitive complexity within the biome gate.
 function runNativeGate(args, changedFiles) {
   const decision = decideGating({ lastTag: args.last, changedFiles });
@@ -472,8 +479,12 @@ function runNativeGate(args, changedFiles) {
     console.log('[release-native] Skipping macOS native packaging (no macOS-relevant changes).');
   }
 
-  if (decision.ios) {
+  if (decision.ios && IOS_TESTFLIGHT_UPLOAD) {
     runNonGatingStep('iOS (TestFlight ipa)', IOS_SCRIPT_CMD, args.dryRun);
+  } else if (decision.ios) {
+    console.log(
+      '[release-native] Skipping the iOS TestFlight upload: SliccFollower is retired with SLICC 6.'
+    );
   } else {
     console.log('[release-native] Skipping iOS native packaging (no iOS-relevant changes).');
   }

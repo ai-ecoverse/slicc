@@ -17,7 +17,12 @@ permissions:
 jobs:
   deploy-production:
     name: Deploy production + smoke test
-    if: github.ref == 'refs/heads/main'
+    # Off since the final SLICC 6 release (12-09, slicc-7-upgrade plan, Cutover
+    # order): sliccy-ai's `hub/` deploys `slicc-tray-hub` now, and a dispatch
+    # from here would overwrite it, its secrets and the e2b template `slicc`.
+    # A dispatch shows this job as skipped. Was:
+    # `if: github.ref == 'refs/heads/main'`.
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
