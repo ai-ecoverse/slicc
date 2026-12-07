@@ -120,7 +120,7 @@ Paths + invariants: [`docs/webapp-details.md`](../../docs/webapp-details.md); ro
 - **`no-default-skills`** (off; `docs/feature-flags.md`): when on, unit init, filesystem reset, and
   `upgrade apply` don't seed bundled `/workspace/skills` (`/shared` + `/etc` still seed); prompt index is
   `loadSkills` of what's on disk. `flags set no-default-skills on|off` persists the override.
-- **`seven-required`** (dark; `docs/feature-flags.md`): every turn entry runs
+- **`seven-required`** (on since 12-09; `docs/feature-flags.md`): every turn entry runs
   `Orchestrator.assertTurnsAllowed` (`core/seven-required.ts`); a new turn path must too. Floats
   `hosted-leader` and `cherry` are exempt by float, not by flag value.
 - **Per-cone model** (`docs/work-unit.md`): the model lives on the work-unit record, not page

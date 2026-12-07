@@ -163,33 +163,30 @@ const FEATURE_FLAGS: readonly FeatureFlagDefinition[] = Object.freeze([
     description:
       'On the hosted site, send a browser with no SLICC 6 profile to SLICC 7 at /7/. A browser that already has a SLICC 6 profile stays.',
     // Read once, at boot, by `ui/boot/seven-default.ts`, and only for a browser
-    // with no six profile. Dark until the final six release (upgrade plan rev 5,
-    // "Cutover order"): off in the bundle and in production's `FEATURE_FLAGS`,
-    // on in staging's, and user-toggleable so QA can turn it on in a fresh
-    // browser on www (a local override outranks the worker). The final release
-    // sets `defaultValue: 'on'`, `userToggleable: false`, and production's
-    // `FEATURE_FLAGS` to "on"; after that, production's "off" is the kill switch.
-    // A new browser whose reading (override, cache, bundle) is off never waits
-    // on `/api/flags`, so the worker's "on" alone doesn't send it: flip the bundle.
-    defaultValue: 'off',
-    userToggleable: true,
-    since: '2026-12-03',
+    // with no six profile. On since the final six release (upgrade plan rev 5,
+    // "Cutover order"): on in the bundle and in production's `FEATURE_FLAGS`, and
+    // no longer user-toggleable. Production's "off" is the kill switch: it
+    // reaches a new browser whose `/api/flags` read answers within 2 s, while a
+    // failed read still follows the bundled "on".
+    defaultValue: 'on',
+    userToggleable: false,
+    since: '2026-12-09',
   }),
   Object.freeze({
     id: 'seven-required',
     label: 'SLICC 7 required',
     description:
       'Stop taking new prompts until this profile moves to SLICC 7. The composer becomes an Upgrade to SLICC 7 card; chats, files and export stay usable.',
-    // DARK until the final six release (slicc-7-upgrade plan, Cutover order).
-    // Off in the bundle and in production `FEATURE_FLAGS`, on in staging, and
-    // `userToggleable` so QA can turn it on per browser with
-    // `flags set seven-required on`. The final release flips it: defaultValue
-    // 'on', userToggleable false, production `base` "on". No `floatDefaults`:
-    // the Cherry and cloud-core (hosted-leader) exemptions are by float in
-    // `core/seven-required.ts`, so a central `base` value cannot reach them.
-    defaultValue: 'off',
-    userToggleable: true,
-    since: '2026-12-03',
+    // On since the final six release (slicc-7-upgrade plan, Cutover order): on
+    // in the bundle and in production `FEATURE_FLAGS`, and no longer
+    // user-toggleable, so `flags set seven-required off` can't reopen it. A
+    // `"seven-required": "off"` `base` entry in the hub's `FEATURE_FLAGS` is the
+    // kill switch. No `floatDefaults`: the Cherry and cloud-core (hosted-leader)
+    // exemptions are by float in `core/seven-required.ts`, so a central `base`
+    // value cannot reach them.
+    defaultValue: 'on',
+    userToggleable: false,
+    since: '2026-12-09',
   }),
 ]);
 
