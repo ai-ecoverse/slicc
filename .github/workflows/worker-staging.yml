@@ -31,6 +31,13 @@ permissions:
 jobs:
   deploy-staging:
     name: Cloudflare staging deploy
+    # Off since Mon 12-07 (slicc-7-upgrade plan, Cutover order): sliccy-ai's
+    # `hub/` owns `slicc-tray-hub-staging` now, and six must not overwrite it,
+    # its staging secrets or the `slicc-staging` e2b alias. The job never
+    # runs, so a PR that touches these paths shows it as skipped. Not a
+    # required check; ci.yml's `cloudflare-worker` job still runs every local
+    # Worker gate.
+    if: false
     runs-on: ubuntu-latest
     # Turnstyle can wait behind any number of older staging mutations without
     # GitHub discarding a pending required CI job.
