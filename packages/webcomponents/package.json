@@ -90,7 +90,7 @@
   },
   "dependencies": {
     "@ai-ecoverse/spoon": "*",
-    "@pierre/diffs": "1.6.4",
+    "@pierre/diffs": "1.7.2",
     "@pierre/trees": "1.0.0",
     "@slicc/shared-ts": "*",
     "@wterm/dom": "0.6.1",
