@@ -12,7 +12,7 @@
     "@slicc/cloud-core": "*",
     "@slicc/shared-ts": "*",
     "e2b": "2.64.0",
-    "werift": "0.24.4"
+    "werift": "0.29.1"
   },
   "devDependencies": {
     "@types/express": "5.0.6",
