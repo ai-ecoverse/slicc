@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -212,6 +212,19 @@ function fakeCli(script) {
   return cli;
 }
 
+/**
+ * Bound on a test that spawns a fake CLI. Each spawn waits on a shell starting, and on a loaded
+ * release runner one such test ran past vitest's 5s default (#4489). Below KILL_GRACE_MS, so a
+ * CLI that ignores its stop still fails here instead of waiting for the SIGKILL.
+ */
+const SPAWN_TEST_TIMEOUT_MS = 15_000;
+
+/** A CLI that traps SIGINT, then marks itself ready, then runs until stopped. */
+function readyCli() {
+  const cli = fakeCli(`trap 'exit 130' INT\n: > "$0.ready"\nwhile true; do sleep 0.05; done`);
+  return { cli, ready: `${cli}.ready` };
+}
+
 describe('runProcess', () => {
   it('leaves the CLI long enough to hear whether the leader stopped the turn', () => {
     // slicc prompt waits up to 12s (SLICC_ABORT_CONFIRM) before it gives up.
@@ -249,25 +262,57 @@ describe('runProcess', () => {
     expect(r).toMatchObject({ status: 130, timedOut: true });
   });
 
-  it('stops the CLI when its signal aborts, before or during the call', async () => {
-    const cli = fakeCli("trap 'exit 130' INT\nwhile true; do sleep 0.05; done");
-    const ac = new AbortController();
-    const running = runProcess(cli, [], { interrupt: true, signal: ac.signal });
-    setTimeout(() => ac.abort(), 150);
-    expect(await running).toMatchObject({ status: 130, timedOut: false, aborted: true });
-    const pre = new AbortController();
-    pre.abort();
-    expect(await runProcess(cli, [], { signal: pre.signal })).toMatchObject({ aborted: true });
-    const done = new AbortController();
-    const quick = fakeCli('echo ok');
-    expect(await runProcess(quick, [], { signal: done.signal })).toEqual({
-      stdout: 'ok\n',
-      stderr: '',
-      status: 0,
-      timedOut: false,
-    });
-    done.abort();
-  });
+  it(
+    'stops the CLI when its signal aborts during the call',
+    async () => {
+      const { cli, ready } = readyCli();
+      const ac = new AbortController();
+      const running = runProcess(cli, [], { interrupt: true, signal: ac.signal });
+      // Abort once the CLI has trapped SIGINT, not after a fixed delay that races its startup,
+      // and leave 5s of the bound for the stop. Abort even when the wait fails, so no looping CLI
+      // is left behind.
+      try {
+        await vi.waitFor(
+          () => {
+            if (!existsSync(ready)) throw new Error('the fake CLI has not started');
+          },
+          { timeout: SPAWN_TEST_TIMEOUT_MS - 5_000, interval: 10 }
+        );
+      } finally {
+        ac.abort();
+      }
+      // 130 is the trap's exit: SIGINT, which lets `slicc prompt` send the leader an abort.
+      expect(await running).toMatchObject({ status: 130, timedOut: false, aborted: true });
+    },
+    SPAWN_TEST_TIMEOUT_MS
+  );
+
+  it(
+    'stops the CLI when its signal aborted before the call',
+    async () => {
+      const pre = new AbortController();
+      pre.abort();
+      expect(await runProcess(readyCli().cli, [], { signal: pre.signal })).toMatchObject({
+        aborted: true,
+      });
+    },
+    SPAWN_TEST_TIMEOUT_MS
+  );
+
+  it(
+    'leaves the call alone when its signal aborts after it finished',
+    async () => {
+      const done = new AbortController();
+      expect(await runProcess(fakeCli('echo ok'), [], { signal: done.signal })).toEqual({
+        stdout: 'ok\n',
+        stderr: '',
+        status: 0,
+        timedOut: false,
+      });
+      done.abort();
+    },
+    SPAWN_TEST_TIMEOUT_MS
+  );
 
   it('terminates other verbs at the timeout, even when a child holds the pipes', async () => {
     const cli = fakeCli('sleep 5');
