@@ -17,6 +17,6 @@
   "devDependencies": {
     "@types/express": "5.0.6",
     "@types/ws": "8.18.2",
-    "electron": "45.4.1"
+    "electron": "45.5.0"
   }
 }
