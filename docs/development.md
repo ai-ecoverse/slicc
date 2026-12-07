@@ -44,9 +44,9 @@ Each published GitHub Release includes semantic-release generated release notes 
 - `sliccy-<version>.tgz` — npm tarball for the publishable Node/CLI package
 - `slicc-tray-hub-<version>.tgz` — the tray-hub and preview Worker bundles as this release deployed them (or dry-ran them, when the worker gate skipped), both wrangler configs, `dist/ui` as uploaded, a `manifest.json` and `SHA256SUMS`. `packages/cloudflare-worker/scripts/publish-worker.sh` writes it during publish through `packages/dev-tools/tools/release-hub-bundle.mjs`; sliccy-ai vendors six's hub from it. Layout: [cloudflare-worker-details § Hub bundle release asset](cloudflare-worker-details.md#hub-bundle-asset)
 - `release-artifacts.json` — stable manifest describing the generated artifact paths; `hubBundle` holds the hub archive's `fileName` and `sha256`
-- `sliccstart-v<version>.dmg` — **conditional**: the macOS Sliccstart DMG (plus the `Sliccstart-<version>.zip` update archive) is only built and attached when macOS-relevant sources changed since the previous release tag (`packages/swift-launcher/`, `packages/swift-server/`, `packages/swift-optel/`, `packages/spoon/`, `packages/assets/`); the iOS TestFlight upload is likewise gated on `packages/ios-app/`. A first release (no previous tag) builds both. Gating is driven by `packages/dev-tools/tools/release-native.mjs`, invoked from the semantic-release `prepareCmd`; `npm run build` and `npm run package:release` always run.
+- `sliccstart-v<version>.dmg` — **conditional**: the macOS Sliccstart DMG (plus the `Sliccstart-<version>.zip` update archive) is only built and attached when macOS-relevant sources changed since the previous release tag (`packages/swift-launcher/`, `packages/swift-server/`, `packages/swift-optel/`, `packages/spoon/`, `packages/assets/`); the iOS TestFlight upload was likewise gated on `packages/ios-app/`, and is off since the final SLICC 6 release (12-09; `IOS_TESTFLIGHT_UPLOAD` in `release-native.mjs`), since SliccFollower gets no further build. A first release (no previous tag) builds macOS. Gating is driven by `packages/dev-tools/tools/release-native.mjs`, invoked from the semantic-release `prepareCmd`; `npm run build` and `npm run package:release` always run.
 
-The **Chrome Web Store publish** has moved to [ai-ecoverse/slicc-extension](https://github.com/ai-ecoverse/slicc-extension), which develops, builds, and publishes the extension to the same CWS listing; GitHub Releases here no longer attach an extension zip. `npm run publish:worker` runs first, but its internal worker/UI gate skips template builds, secret writes, deploys, and smoke tests for unrelated releases while retaining the required R2 asset refresh.
+The **Chrome Web Store publish** has moved to [ai-ecoverse/slicc-extension](https://github.com/ai-ecoverse/slicc-extension), which develops, builds, and publishes the extension to the same CWS listing; GitHub Releases here no longer attach an extension zip. `npm run publish:worker` runs first, but its internal worker/UI gate skips template builds, secret writes, deploys, and smoke tests for unrelated releases while retaining the required R2 asset refresh. Since 12-09 the release passes `SLICC_WORKER_DEPLOY=off` (`.releaserc.json`), so no release deploys: sliccy-ai deploys `slicc-tray-hub` from the hub archive.
 
 ### What gets published to npm
 
@@ -85,7 +85,9 @@ When `WORKER_BASE_URL` is set for the CLI/Electron server, the standalone browse
 
 ## Dependency Update Policy
 
-This repo uses Renovate (`renovate.json`) to keep dependencies current, but enforces a deliberate cooldown before any new release is adopted. The intent is to mitigate supply-chain attacks: compromised packages (typosquats, hijacked maintainer accounts, malicious post-install scripts) are usually discovered, yanked, or flagged by the npm registry and the wider ecosystem within a few days of publication. Waiting before merging means we rarely consume those tainted versions.
+**Renovate is off since 12-09** (`"enabled": false` in `renovate.json`): the repository is archived on 12-11. The policy below describes how it ran.
+
+This repo used Renovate (`renovate.json`) to keep dependencies current, but enforces a deliberate cooldown before any new release is adopted. The intent is to mitigate supply-chain attacks: compromised packages (typosquats, hijacked maintainer accounts, malicious post-install scripts) are usually discovered, yanked, or flagged by the npm registry and the wider ecosystem within a few days of publication. Waiting before merging means we rarely consume those tainted versions.
 
 ### Enforced delays
 
@@ -448,8 +450,9 @@ staging bullets below describe the skipped steps.
   - uploads the staging-only APNs secrets that the main CI path does not manage
   - mirrors the main workflow's complete R2 build-input set inside its narrower workflow trigger, runs the cheap archive-recovery smoke for Worker fallback changes without forcing an upload, and publishes the same phase timing diagnostics
 - `.github/workflows/worker.yml`
-  - manually deploys production from `main` with `workflow_dispatch`
-  - archives assets before deploy and smoke-tests the resulting Worker URL
+  - off since 12-09 (its job is `if: false`): sliccy-ai deploys `slicc-tray-hub`
+  - manually deployed production from `main` with `workflow_dispatch`
+  - archived assets before deploy and smoke-tested the resulting Worker URL
 
 ### Local validation commands
 

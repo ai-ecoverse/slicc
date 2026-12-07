@@ -208,6 +208,43 @@ describe('hub bundle release asset', () => {
     });
   });
 
+  // Since the final SLICC 6 release (12-09) sliccy-ai deploys `slicc-tray-hub`,
+  // so the release itself passes SLICC_WORKER_DEPLOY=off: even a release with
+  // worker/UI changes (gate "deploy") pushes no template, writes no secret and
+  // deploys nothing, but still refreshes R2 and packages the hub archive.
+  it('the release config runs publish:worker with SLICC_WORKER_DEPLOY=off', () => {
+    const releaserc = JSON.parse(readFileSync(resolve('.releaserc.json'), 'utf8')) as {
+      plugins: (string | [string, { publishCmd?: string }])[];
+    };
+    const exec = releaserc.plugins.find(
+      (entry): entry is [string, { publishCmd?: string }] =>
+        Array.isArray(entry) && entry[0] === '@semantic-release/exec'
+    );
+    const step = (exec?.[1].publishCmd ?? '')
+      .split('&&')
+      .map((part) => part.trim())
+      .find((part) => part.endsWith('npm run publish:worker'));
+    expect(step).toBeDefined();
+    const assignments = Object.fromEntries(
+      [...(step ?? '').matchAll(/(?:^|\s)([A-Z_]+)=(\S+)/g)].map((m) => [m[1], m[2]])
+    );
+    expect(assignments.SLICC_WORKER_DEPLOY).toBe('off');
+    expect(release('deploy', { workerDeploy: assignments.SLICC_WORKER_DEPLOY })).toEqual({
+      status: 0,
+      events: ['archive', 'dry-hub', 'dry-preview', 'bundle --gate=off'],
+      leftovers: '',
+    });
+  });
+
+  it('the manual production deploy (worker.yml) refuses to run', () => {
+    const workflow = readFileSync(resolve('.github/workflows/worker.yml'), 'utf8');
+    const job = workflow.slice(
+      workflow.indexOf('\n  deploy-production:'),
+      workflow.indexOf('\n    steps:')
+    );
+    expect(job).toMatch(/\n {4}if: false\n/);
+  });
+
   it.each(['skip', 'deploy'] as const)(
     'fails the release when the archive cannot be packaged on %s',
     (gate) => {

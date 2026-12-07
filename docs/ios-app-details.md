@@ -434,6 +434,8 @@ magick Icon-Tinted.png -alpha remove -colorspace Gray \
 
 ## TestFlight distribute
 
+**Off since the final SLICC 6 release (12-09):** SliccFollower gets no further TestFlight build (slicc-7-upgrade plan, decided 12-03). `release-native.mjs` still computes the iOS gate, but with `IOS_TESTFLIGHT_UPLOAD = false` no release archives or uploads an ipa, whatever changed. CI still builds and tests the app. Existing builds expire 90 days after their upload. The rest of this section describes how it ran.
+
 `scripts/testflight-distribute.mjs` (gated on `SLICC_TF_EXTERNAL_GROUP`; unset = upload-only) waits for processing, sets What to Test notes, submits Beta App Review, and attaches the build to that group. **Submission and attach are independent** — only a `fatal` submit aborts; `deferred` (review quota) warns and still attaches, so the build ships once review clears. Tests: `testflight-distribute.test.mjs`.
 
 What to Test copy comes from `composeWhatsNew()`: the release workflow's `analyze` job drafts end-user highlights from the last week of `feat`/`fix`/`perf`/revert commits touching `packages/ios-app` + the swift tray packages (path-selected, not scope-selected — cross-cutting tray work rarely carries an `ios` scope) via headless `claude -p` on Bedrock (not `claude-code-action` — it rejects push-triggered workflows) and passes them as `SLICC_TF_WHATS_NEW`; the static onboarding copy (session-join instructions, appending `SLICC_TF_DEMO_JOIN_URL`) always follows, and highlights are capped at 3,000 code points so the footer survives the ASC 4,000-char limit. The draft is **best-effort by design** — no iOS commits, a model outage, or empty output all leave `SLICC_TF_WHATS_NEW` unset and the static copy ships alone; the draft must never block a release.

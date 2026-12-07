@@ -477,8 +477,10 @@ URL token format (`buildPreviewUrl` in `@slicc/shared-ts` ↔ `previewTokenFromH
 `src/preview-host.ts`). They **must** be deployed as a pair — a hub-only deploy that
 changes the URL format leaves the stale preview worker unable to parse the new URLs,
 causing every `serve` preview to 404 "Preview not found". The automated release
-(`scripts/publish-worker.sh`) and the manual `worker.yml` dispatch both deploy both
-workers.
+(`scripts/publish-worker.sh`) and the manual `worker.yml` dispatch both deployed both
+workers. **Since 12-09 neither deploys:** sliccy-ai's `hub/` deploys `slicc-tray-hub`,
+the release passes `SLICC_WORKER_DEPLOY=off` (`.releaserc.json`), and `worker.yml`'s job is
+`if: false`.
 
 ### Check deploy gating
 
@@ -490,7 +492,8 @@ packages, shared worker dependencies, root package metadata, or hosted e2b templ
 inputs deploy both workers and run the live smoke tests. First releases always deploy;
 releases with only unrelated changes refresh the R2 archive and exit before the template
 push, secret writes, both `wrangler deploy` calls, and deployed smoke tests.
-`SLICC_WORKER_DEPLOY=off` (default `on`) takes that same no-deploy path on every release.
+`SLICC_WORKER_DEPLOY=off` (default `on`) takes that same no-deploy path on every release;
+`.releaserc.json` passes it since 12-09.
 Every path, deployed or not, ends by packaging `slicc-tray-hub-<version>.tgz` (the deployed
 or dry-run bundles, both configs and `dist/ui`) for sliccy-ai:
 [docs § Hub bundle release asset](../../../docs/cloudflare-worker-details.md#hub-bundle-asset).
