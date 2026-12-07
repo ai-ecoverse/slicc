@@ -1,18 +1,19 @@
 import AppUpdater
 import SwiftUI
 
-/// The launcher window's content: setup progress, debug-build progress, or the
-/// app list, plus the alerts and the timers that keep the list honest.
+/// The launcher window's content. The final Sliccstart starts no sessions, so
+/// this is the retired screen (``SliccstartRetiredView``) over the update
+/// footer, plus the timers that keep reattached sessions honest.
 ///
 /// Extracted from `SliccstartApp`'s `WindowGroup` so it is a `View` — an
 /// `App`'s `Scene` cannot be rendered, so as long as this lived inline none of
 /// it could be reached by a test. Every callback here is one line into
-/// ``LauncherModel``, which is where the behavior (and its tests) live.
+/// ``LauncherModel`` or ``SliccstartRetirement``, which is where the behavior
+/// (and its tests) live.
 struct RootView: View {
     @Bindable var model: LauncherModel
     @ObservedObject var appUpdater: AppUpdater
-    var sliccyOffer = SliccyOffer()
-    @State private var showSliccyDetails = false
+    var retirement = SliccstartRetirement(offer: SliccyOffer())
     /// Injected so a test renders the same footer a packaged build shows;
     /// a test process is never a bundled `.app`.
     var isBundledBuild: Bool = SliccBootstrapper.isBundled
@@ -30,18 +31,12 @@ struct RootView: View {
 
     var body: some View {
         content
-            .sheet(isPresented: $showSliccyDetails) {
-                VStack(alignment: .trailing, spacing: 0) {
-                    SliccyOfferView(offer: sliccyOffer)
-                    Button("Done") { showSliccyDetails = false }
-                        .keyboardShortcut(.cancelAction)
-                        .padding([.horizontal, .bottom], 20)
-                }
-            }
             .task {
-                async let discovery: Void = sliccyOffer.refreshInstalledApp()
+                // Reattach what the previous Sliccstart left running while
+                // Sliccy installs; neither waits for the other.
+                async let retiring: Void = retirement.begin()
                 await model.initialize()
-                await discovery
+                await retiring
             }
             .onAppear { model.permission.startWatchingForGrant() }
             .onDisappear { model.permission.stopWatchingForGrant() }
@@ -53,7 +48,7 @@ struct RootView: View {
                     for: NSApplication.didBecomeActiveNotification)
             ) { _ in
                 model.refreshRuntimeStatesOnActivate()
-                Task { await sliccyOffer.refreshInstalledApp() }
+                Task { await retirement.refresh() }
             }
             .onChange(of: model.process.leaderJoinUrl) { oldValue, newValue in
                 model.leaderJoinUrlChanged(newValue, previous: oldValue)
@@ -85,46 +80,33 @@ struct RootView: View {
             }
     }
 
-    @ViewBuilder
     private var content: some View {
-        if !model.isReady {
-            SetupProgressView(
-                message: model.bootstrapper.progressMessage.isEmpty
-                    ? "Checking installation..." : model.bootstrapper.progressMessage,
-                isWorking: model.bootstrapper.isWorking,
-                error: model.bootstrapper.lastError,
-                onRetry: { Task { await model.initialize() } }
+        VStack(spacing: 0) {
+            SliccstartRetiredView(
+                retirement: retirement,
+                runningSessions: model.runningSessions,
+                onStopSession: { model.stopSession($0) }
             )
-        } else if model.isCreatingDebugBuild {
-            SetupProgressView(
-                message: model.debugBuildProgress.isEmpty
-                    ? "Creating debug build..." : model.debugBuildProgress,
-                isWorking: true,
-                error: nil,
-                onRetry: {}
-            )
-        } else {
-            VStack(spacing: 0) {
-                SliccyOfferBanner(offer: sliccyOffer, onLearnMore: { showSliccyDetails = true })
-                AppListView(
-                    targets: model.targets,
-                    sliccProcess: model.process,
-                    sessionStore: model.sessionStore,
-                    appManagementPermission: model.permission,
+            Spacer(minLength: 0)
+            Divider()
+            HStack {
+                UpdateButton(
                     appUpdater: appUpdater,
                     updateCheckStatus: model.updateCheckStatus,
                     hasRecentAgentActivity: model.hasRecentAgentActivity,
+                    isBundledBuild: isBundledBuild,
                     onCheckForUpdates: { model.checkForUpdates() },
-                    onLaunchStandalone: { model.launchStandalone($0) },
-                    onLaunchBrowserFollower: { model.launchBrowserFollower($0, joinUrl: $1) },
-                    onLaunchElectron: { model.handleElectronLaunch($0) },
-                    onCreateDebugBuild: { model.requestDebugBuild(for: $0) },
-                    onUpdate: { Task { await model.updateRuntime() } },
-                    onBeginUpdate: { model.beginAppUpdate() },
-                    onRescan: { model.rescan() },
-                    isBundledBuild: isBundledBuild
+                    onUpdate: nil,
+                    onBeginUpdate: { model.beginAppUpdate() }
                 )
+                if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
+                    Text("v\(version)")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer()
             }
+            .padding(.horizontal, 12).padding(.vertical, 6)
         }
     }
 

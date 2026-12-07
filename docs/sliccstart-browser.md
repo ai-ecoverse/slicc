@@ -1,17 +1,16 @@
 # Sliccstart as a Browser
 
 Two behaviors let the macOS launcher (`packages/swift-launcher/`) stand in for a
-web browser: it can hold the **default web browser** role, and a launched Chrome
-**reopens the previous session's tabs**. The first lives in the launcher, the
-second in `packages/swift-server/`.
+web browser: it can hold the **default web browser** role (retired: it now hands
+links to Sliccy), and a launched Chrome **reopens the previous session's tabs**.
+The first lives in the launcher, the second in `packages/swift-server/`.
 
 ## Default Browser Role
 
-Sliccstart renders no web content. Holding the http/https handler role means
-links from other apps arrive in the launcher and are opened as tabs in the SLICC
-leader browser, starting that browser first when it is not running yet. The role
-is therefore offered next to "launch browser at startup" — without a leader
-waiting there would be nothing to hand links to.
+**Retired.** The final Sliccstart starts no SLICC browser of its own
+([Retirement](../packages/swift-launcher/CLAUDE.md#retirement-the-final-sliccstart)),
+so it no longer offers to take the role. Installs that already hold it hand
+every link on, to Sliccy where it can run and to Chrome elsewhere.
 
 ### Registration
 
@@ -21,23 +20,21 @@ waiting there would be nothing to hand links to.
   `Bundle.main.bundleURL` on **resolved paths** (`matches`). The answer is
   canonicalized and may differ by a trailing slash or a `.`-component, so
   comparing `URL` values directly reports a false negative.
-- `makeDefault()` claims both `handledSchemes` (`http`, `https`) through
-  `NSWorkspace.setDefaultApplication(at:toOpenURLsWithScheme:)` and then
+- `makeDefault(bundleURL:)` claims both `handledSchemes` (`http`, `https`)
+  through `NSWorkspace.setDefaultApplication(at:toOpenURLsWithScheme:)` and then
   **re-reads** the role instead of trusting the absence of an error: macOS raises
   its own confirmation panel, and a user who declines leaves the handler
-  unchanged with no error reported.
-- `isRegistrable` is `SliccBootstrapper.isBundled`. A `swift run` binary has no
-  `.app` bundle for LaunchServices to record, so the Settings control is disabled
-  rather than raising a prompt that cannot stick.
+  unchanged with no error reported. The retired build calls it only with
+  **Sliccy's** bundle URL, to hand the role over.
+- Settings → Startup shows the default-browser section only while Sliccstart
+  holds the role, as an explanation; it has no **Make Default** button any more.
 
-`assemble-app.mjs` declares the matching Info.plist keys:
+`assemble-app.mjs` still declares the matching Info.plist keys, so an install
+that holds the role keeps receiving links:
 
-- `CFBundleURLTypes` with `http` + `https` — what macOS reads to populate the
-  "Default web browser" list, and the precondition for a handler change to be
-  accepted at all. Keep in step with `handledSchemes`.
+- `CFBundleURLTypes` with `http` + `https`. Keep in step with `handledSchemes`.
 - `CFBundleDocumentTypes` viewer entry for `public.html` / `public.xhtml` at
-  `LSHandlerRank: Alternate` — the document-side obligation, ranked below real
-  browsers so Sliccstart does not take over HTML files it was not asked about.
+  `LSHandlerRank: Alternate`.
 
 Contract test: `packages/swift-launcher/macos-permissions.test.mjs`.
 
@@ -46,70 +43,33 @@ Contract test: `packages/swift-launcher/macos-permissions.test.mjs`.
 `Models/IncomingURLRouter.swift`, driven by
 `SliccstartAppDelegate.application(_:open:)`. The launcher's `WindowGroup`
 declares `.handlesExternalEvents(matching: [])`: without it SwiftUI also opens a
-new launcher window for every routed link, which steals focus from the browser
-and re-runs `LauncherModel.initialize()` (update check, auto-launch) per click.
-`initialize()` is idempotent for the same reason — a later window only rescans, and one opened during `updateRuntime()` leaves the rescan to the update.
+new launcher window for every routed link.
 
 1. `openableSchemes` keeps `http`, `https`, and `file` (the HTML documents the
    bundle claims) and drops everything else — `javascript:`, `data:`, and app
-   schemes are never forwarded into the leader.
-2. With a leader running, each link becomes a tab through
-   `PUT /json/new?<percent-encoded url>`. Chrome reads the **whole query string**
-   as the target URL — a `?url=<url>` spelling silently opens `about:blank` — and
-   rejects GET on that endpoint since Chrome 111.
-3. `/json/new` creates the tab in the **background**, so the router follows up
-   with `/json/activate/<targetId>` (id read from the `/json/new` response) and
-   activates the browser application. The app brought forward is the one that
-   owns the CDP port just written to (`LeaderBrowserEndpoint.appPath`), **not**
-   `topBrowser()`: the user can start any browser by hand, so the leader is not
-   necessarily the head of the Browsers list, and re-deriving the pick here
-   would foreground the wrong app and leave the link hidden.
-   Activation goes through `Models/BrowserForegrounder.swift`: macOS 14
-   activation is cooperative, so a bare `NSRunningApplication.activate()` is
-   refused whenever Sliccstart is not frontmost (a cold start that waited for the
-   leader, or focus already moved on). It yields-and-activates while Sliccstart
-   is active, otherwise asks LaunchServices to reopen the browser — only when
-   exactly one instance of that bundle runs, since LaunchServices cannot tell
-   the SLICC profile from the user's own. With several instances it activates
-   the process whose argv (`KERN_PROCARGS2`) carries the leader's
-   `--remote-debugging-port`, and activates nothing if no single process
-   matches.
-4. With no leader, the router starts the first browser in
-   `AppOrdering.orderedBrowsers(in:savedOrder:)` that is **not** already attached
-   to a remote tray as a follower, and waits up to ~45s for
-   `SliccProcess.leaderBrowserEndpoint`, re-attempting the launch every ~10s. A
-   single attempt is not enough: it can lose the race against startup's own
-   auto-launch, or run while the app is still bootstrapping. Links that never
-   find a leader are reported through
-   `LauncherErrorReport.report(.openIncomingUrl, …)`.
+   schemes are never forwarded.
+2. **Sliccy first.** `Services.live(offer:)` asks the shared `SliccyOffer` for a
+   runnable Sliccy: none on an unsupported Mac (`SliccyRelease.supports`), else
+   the verified installed app, running discovery once if the window has not yet.
+   The links are opened with `NSWorkspace.open(_:withApplicationAt:configuration:)`.
+3. **The default-browser offer.** After the first delivery to Sliccy in a run,
+   while Sliccstart still holds the role, the router calls
+   `DefaultBrowserRegistration.makeDefault(bundleURL:)` with Sliccy's URL, which
+   raises macOS's own "change your default web browser" panel. It is asked once
+   per run, so a user who keeps Sliccstart is not asked on every click.
+4. **Chrome fallback,** only where Sliccy isn't installed or can't run: no
+   runnable Sliccy, or opening the links in it threw (reported through
+   `LauncherErrorReport.report(.openIncomingUrl, …)`). `fallbackBrowser` picks
+   Google Chrome, else the first other registered web browser that is neither
+   Sliccstart nor Sliccy. With no browser at all, the link is reported, not
+   swallowed.
 
-The follower skip matters because `launchStandalone` no-ops on a browser
-Sliccstart already launched, while `leaderBrowserEndpoint` ignores follower
-records: retrying that browser would burn the whole 45s budget and then drop the
-link. A browser that is merely still booting is deliberately **not** skipped —
-it is the leader-to-be, and starting a second browser instead would give the
-machine two leaders.
-
-Every delivery failure is reported, including a rejected `/json/activate` or a
-`/json/new` response with no target id: the tab exists but stays in the
-background, so silently swallowing that would foreground the browser on whatever
-tab the user was already on and make the clicked link look lost.
-
-`leaderBrowserEndpoint` pairs the CDP port with the launch record's key (the
-browser's bundle path) so callers cannot address one browser while activating
-another. It gates on a listening CDP port only: unlike `isLeaderReady()` it does
-not wait for a tray join URL, because opening a plain tab does not need one.
-
-`NSWorkspace.open(_:withApplicationAt:)` is deliberately **not** used for
-delivery: the SLICC browser runs on its own `--user-data-dir`, so when the user
-also has the same browser open on their normal profile, LaunchServices picks
-between the two instances non-deterministically. The CDP port only ever answers
-for the leader.
+The old path (tabs over the leader's CDP endpoint, starting a leader when none
+ran) is gone: it started a new SLICC session per cold click.
 
 Tests: `DefaultBrowserRegistrationTests`, `IncomingURLRouterTests`,
-`BrowserForegrounderTests`. The mutating
-`makeDefault()` is not unit-tested — it rewrites the real LaunchServices database
-and raises a modal system panel.
+`AppDelegateLifecycleTests`. The mutating `makeDefault()` is not unit-tested —
+it rewrites the real LaunchServices database and raises a modal system panel.
 
 ## Tab Session Restore
 

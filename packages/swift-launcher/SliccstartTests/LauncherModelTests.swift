@@ -71,7 +71,10 @@ final class LauncherModelTests: XCTestCase {
         startupLaunchEnabled: Bool = false,
         savedBrowserOrder: [String] = [],
         updateChecking: LauncherModel.UpdateChecking? = nil,
-        bootstrapper: SliccBootstrapper = SliccBootstrapper()
+        bootstrapper: SliccBootstrapper = SliccBootstrapper(),
+        // The launch paths under test; the final build refuses them (see
+        // `SliccstartRetirementTests`).
+        sessionPolicy: NewSessionPolicy = .accepting
     ) -> LauncherModel {
         LauncherModel(
             process: process,
@@ -103,7 +106,8 @@ final class LauncherModelTests: XCTestCase {
             makeDebugBuild: makeDebugBuild,
             isBundledBuild: { isBundledBuild },
             startupLaunchEnabled: { startupLaunchEnabled },
-            savedBrowserOrder: { savedBrowserOrder }
+            savedBrowserOrder: { savedBrowserOrder },
+            sessionPolicy: sessionPolicy
         )
     }
 
@@ -335,7 +339,8 @@ final class LauncherModelTests: XCTestCase {
             widgetTrayObserver: model.widgetTrayObserver,
             computerTrayFollower: model.computerTrayFollower,
             permission: permission,
-            updateChecking: .init(check: { _, _ in }, isUpdateReady: { false })
+            updateChecking: .init(check: { _, _ in }, isUpdateReady: { false }),
+            sessionPolicy: .accepting
         )
 
         scoped.handleElectronLaunch(target("Signal", type: .electronApp))
@@ -873,6 +878,101 @@ extension LauncherModelTests {
     }
 }
 
+// MARK: - The final build refuses new sessions
+
+extension LauncherModelTests {
+    func testTheFinalBuildRefusesEveryLaunchFromTheWindow() {
+        let process = RecordingProcess()
+        process.stubbedRuntimeState = .notRunning
+        let model = makeModel(process: process, sessionPolicy: .live)
+
+        model.launchStandalone(target("Chrome"))
+        XCTAssertTrue(model.showAlert)
+        XCTAssertEqual(model.alertMessage, RetiredSliccstart.refusalMessage)
+        model.launchBrowserFollower(target("Chrome"), joinUrl: "https://tray.test/join/x.secret")
+        model.handleElectronLaunch(target("Signal", type: .electronApp))
+        model.launchElectron(target("Signal", type: .electronApp), forceRestartExistingApp: true)
+
+        XCTAssertTrue(process.standaloneLaunches.isEmpty, "standalone")
+        XCTAssertTrue(process.followerLaunches.isEmpty, "browser follower")
+        XCTAssertTrue(process.electronLaunches.isEmpty, "Electron")
+        XCTAssertFalse(model.showElectronRestartDialog, "a refused launch must not ask to restart the app either")
+        XCTAssertFalse(model.showDebugBuildDialog)
+    }
+
+    func testTheFinalBuildNeverAutoLaunchesAndSaysNothingAboutIt() async {
+        let process = RecordingProcess()
+        let model = makeModel(
+            process: process,
+            scan: { _ in [self.target("Chrome", bundleId: "com.google.Chrome")] },
+            startupLaunchEnabled: true,
+            sessionPolicy: .live
+        )
+
+        await model.initialize()
+
+        XCTAssertTrue(model.isReady)
+        XCTAssertTrue(process.standaloneLaunches.isEmpty, "auto-launch")
+        XCTAssertFalse(model.showAlert, "nobody asked for the refused startup launch, so it is not announced")
+    }
+
+    func testTheFinalBuildRefusesARuntimeUpdate() async {
+        let bootstrapper = FailingBootstrapper(error: CancellationError())
+        let model = makeModel(bootstrapper: bootstrapper, sessionPolicy: .live)
+        model.isReady = true
+
+        await model.updateRuntime()
+
+        XCTAssertEqual(bootstrapper.updateCalls, 0, "updateRuntime")
+        XCTAssertTrue(model.isReady, "a refused update must not leave the window on the setup screen")
+        XCTAssertEqual(model.alertMessage, RetiredSliccstart.refusalMessage)
+    }
+
+    func testAModelBuiltWithoutAPolicyRefuses() {
+        let model = LauncherModel(
+            process: RecordingProcess(),
+            sessionStore: TraySessionSyncStore(
+                backend: InMemoryKeyValueBackend(),
+                deviceId: "this-device",
+                deviceName: "This Mac"
+            ),
+            fileProviderCoordinator: FileProviderCoordinator(defaults: defaults),
+            widgetTrayObserver: makeModel().widgetTrayObserver,
+            computerTrayFollower: makeModel().computerTrayFollower,
+            updateChecking: .init(check: { _, _ in }, isUpdateReady: { false })
+        )
+        XCTAssertEqual(model.sessionPolicy, .refusing)
+    }
+
+    func testRunningSessionsListsOnlyTargetsWithALiveServerAndStopEndsOne() throws {
+        let process = SliccProcess(sessionPolicy: .live)
+        let chrome = target("Chrome")
+        let brave = target("Brave")
+        let helper = Process()
+        helper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        helper.arguments = ["60"]
+        try helper.run()
+        addTeardownBlock { if helper.isRunning { helper.terminate() } }
+        // What a reattach after the update leaves behind.
+        process._testing_seedLaunchRecord(
+            id: chrome.id,
+            process: helper,
+            targetType: .chromiumBrowser,
+            cdpPort: 39_322,
+            servePort: 35_822,
+            targetName: chrome.name
+        )
+        let model = makeModel(process: process, sessionPolicy: .live)
+        model.targets = [chrome, brave]
+
+        XCTAssertEqual(model.runningSessions.map(\.name), ["Chrome"])
+
+        model.stopSession(chrome)
+
+        XCTAssertTrue(model.runningSessions.isEmpty)
+    }
+}
+
 // MARK: - Stubs
 
 /// Records what the model asked the process to do instead of launching
@@ -942,6 +1042,7 @@ private final class RecordingProcess: SliccProcess {
 private final class FailingBootstrapper: SliccBootstrapper {
     private let error: Error
     private(set) var bootstrapCalls = 0
+    private(set) var updateCalls = 0
 
     init(error: Error) {
         self.error = error
@@ -954,6 +1055,7 @@ private final class FailingBootstrapper: SliccBootstrapper {
     }
 
     override func update(sliccDir: String = SliccBootstrapper.defaultSliccDir) async throws {
+        updateCalls += 1
         throw error
     }
 }

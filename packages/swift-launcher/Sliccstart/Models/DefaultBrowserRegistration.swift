@@ -4,14 +4,13 @@ import os
 
 private let log = Logger(subsystem: "com.slicc.sliccstart", category: "DefaultBrowser")
 
-/// Registers Sliccstart as the macOS default web browser, and reports whether
-/// it currently holds that role.
+/// Reports whether Sliccstart holds the macOS default web browser role, and
+/// hands that role to another app.
 ///
-/// Sliccstart never renders a page itself: taking the http/https handler role
-/// only means links from other apps arrive here and are then opened as tabs in
-/// the SLICC-controlled leader browser (`IncomingURLRouter`). The role is
-/// therefore only offered alongside "launch browser at startup" — without a
-/// leader to hand links to, becoming the default browser would swallow them.
+/// Sliccstart never renders a page itself. The retired build no longer offers
+/// to take the role: an install that still holds it passes every link to
+/// Sliccy (`IncomingURLRouter`), and `makeDefault(bundleURL:)` is called with
+/// Sliccy's bundle to hand the role over.
 /// The LaunchServices operations the registration needs. `NSWorkspace` supplies
 /// them in production; tests supply a double, because the real calls rewrite
 /// the user's system-wide handler and raise a modal confirmation panel.

@@ -77,7 +77,14 @@
         // SLICC 6 refuses new prompts until the profile moves to SLICC 7
         // (slicc-7-upgrade plan W1 item 2). On since the final six release, in
         // the bundle too; "off" here is the kill switch.
-        "seven-required": "on"
+        "seven-required": "on",
+        // Read by Sliccstart, not the webapp (RemoteFeatureFlags.swift): "off"
+        // pauses the final Sliccstart's automatic Sliccy install. Its bundled
+        // default is ON, so a Sliccstart that cannot read this installs. On
+        // here: this entry merges with the final Sliccstart (12-09), so it is
+        // only ever read by the Sliccstart it belongs to. "off" is the kill
+        // switch.
+        "sliccstart-auto-install-sliccy": "on"
       },
       "floats": {
         "standalone": {},
@@ -178,7 +185,9 @@
             // On, like production's `base` above.
             "seven-default": "on",
             // On, like production's `base` above.
-            "seven-required": "on"
+            "seven-required": "on",
+            // On in staging, like production.
+            "sliccstart-auto-install-sliccy": "on"
           },
           "floats": {
             "standalone": {},

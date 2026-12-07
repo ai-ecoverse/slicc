@@ -193,6 +193,10 @@ class SliccProcess {
     let trayStatusProbe: TrayStatusProbe
     let agentActivityProbe: AgentActivityProbe
     let spawnServices: SpawnServices
+    /// `.live` refuses every new session (the final Sliccstart). Reattaching
+    /// what the previous Sliccstart left running is not a new session and
+    /// does not ask.
+    let sessionPolicy: NewSessionPolicy
 
     init(
         recordStore: LaunchRecordStore = LaunchRecordStore(),
@@ -200,7 +204,8 @@ class SliccProcess {
         trayStatusProbe: TrayStatusProbe = .default,
         agentActivityProbe: AgentActivityProbe = .default,
         terminalFollowerLaunchService: TerminalFollowerLaunchService = .live,
-        spawnServices: SpawnServices = .live
+        spawnServices: SpawnServices = .live,
+        sessionPolicy: NewSessionPolicy = .live
     ) {
         self.recordStore = recordStore
         self.cdpLiveProbe = cdpLiveProbe
@@ -208,6 +213,7 @@ class SliccProcess {
         self.agentActivityProbe = agentActivityProbe
         self.terminalFollowerLaunchService = terminalFollowerLaunchService
         self.spawnServices = spawnServices
+        self.sessionPolicy = sessionPolicy
     }
 
     var resolvedSliccDir: String { sliccDir }
@@ -330,9 +336,16 @@ class SliccProcess {
         }
     }
 
+    /// Targets whose slicc-server is still running — in the final Sliccstart,
+    /// only sessions reattached after the update, since it starts no new ones.
+    var runningSessionIDs: Set<String> {
+        Set(launchRecords.filter { $0.value.process.isRunning }.keys)
+    }
+
     // MARK: - Browser mode
 
     func launchStandalone(_ browser: AppTarget) throws {
+        try sessionPolicy.admit(.standalone)
         refreshRuntimeState(for: browser)
         if isRunning(browser) {
             log.info("launchStandalone: \(browser.name) already running")
@@ -380,6 +393,7 @@ class SliccProcess {
     /// so it can coexist with a local leader; the record is flagged
     /// `isFollower` so it never counts as this device's leader.
     func launchBrowserFollower(_ browser: AppTarget, joinUrl: String) throws {
+        try sessionPolicy.admit(.browserFollower)
         guard browser.type == .chromiumBrowser else { throw LaunchError.invalidTerminalTarget }
         guard !joinUrl.isEmpty else { throw LaunchError.leaderUnavailable }
         refreshRuntimeState(for: browser)
@@ -416,6 +430,7 @@ class SliccProcess {
     // MARK: - Electron mode (each app gets its own port)
 
     func launchWithElectronApp(_ app: AppTarget, forceRestartExistingApp: Bool = false) throws {
+        try sessionPolicy.admit(.electron)
         refreshRuntimeState(for: app)
         if isRunning(app) {
             if case .runningWithDebug = runtimeState(for: app) {
@@ -472,6 +487,7 @@ class SliccProcess {
     /// via iCloud sync, so the local-leader readiness gate is skipped.
     @MainActor
     func launchTerminalFollower(_ target: AppTarget, joinURLOverride: String? = nil) async throws {
+        try sessionPolicy.admit(.terminalFollower)
         guard target.type == .terminal else { throw LaunchError.invalidTerminalTarget }
         guard !isLaunchingTerminalFollower else { return }
         let joinURL: String
