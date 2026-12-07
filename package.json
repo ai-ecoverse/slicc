@@ -109,7 +109,7 @@
     "verify": "bash packages/dev-tools/tools/pre-push-lint-gate.sh"
   },
   "dependencies": {
-    "e2b": "2.64.0",
+    "e2b": "2.67.0",
     "express": "5.3.0",
     "pyodide": "314.0.8",
     "werift": "0.24.4",
