@@ -10,7 +10,15 @@
  * whether or not the flag is still user-toggleable:
  *
  * - every `/api/flags` answer is rewritten to carry `"seven-required": "off"`,
- *   so the page's boot read and its periodic refresh never close the gate;
+ *   so the page's boot read and its periodic refresh never close the gate.
+ *   That includes the read six's LLM-proxy service worker forwards: once a
+ *   page is SW-controlled (after a reload), its flags read goes to the worker
+ *   base the first boot stored (`slicc.trayWorkerBaseUrl`, which node-server's
+ *   `/api/runtime-config` sets to https://www.sliccy.ai). That URL is
+ *   cross-origin, so the service worker answers it through
+ *   `<bridge>/api/fetch-proxy` with `X-Target-URL`. The page's own request is
+ *   not routable (the service worker handled it); the forwarded one is, but
+ *   under the fetch-proxy path;
  * - before any page script runs, the cached answer each float boots on
  *   (`slicc_feature_flags_remote:<float>`) gets the same value, so neither the
  *   page nor the kernel worker (which adopts that cache at init) starts gated
@@ -19,7 +27,7 @@
  * Every other flag keeps the value the worker served. A spec that tests the
  * gate itself opts out with `test.use({ sevenGateOpen: false })`.
  */
-import type { BrowserContext } from '@playwright/test';
+import type { BrowserContext, Route } from '@playwright/test';
 
 /** `FEATURE_FLAGS_REMOTE_STORAGE_KEY` in `core/feature-flags-cache.ts`. */
 const REMOTE_CACHE_PREFIX = 'slicc_feature_flags_remote:';
@@ -61,22 +69,52 @@ export async function openSevenGate(context: BrowserContext): Promise<void> {
     },
     { prefix: REMOTE_CACHE_PREFIX, floats: [...FLOATS], open: SEVEN_GATE_OPEN_FLAGS }
   );
+  await context.route((url) => url.pathname === '/api/flags', holdFlagsOpen);
+  // The service worker's forwarded read (see above). Every other proxied
+  // request falls through to the next handler, or the network, untouched.
   await context.route(
-    (url) => url.pathname === '/api/flags',
+    (url) => url.pathname === '/api/fetch-proxy',
     async (route) => {
-      const response = await route.fetch();
-      const body = await readFlagsBody(response);
-      if (!body) {
-        // Not the flags JSON (an error page): pass it through untouched.
-        await route.fulfill({ response });
+      if (isFlagsUrl(await route.request().headerValue('x-target-url'))) {
+        await holdFlagsOpen(route);
         return;
       }
-      await route.fulfill({
-        response,
-        json: { ...body, flags: { ...body.flags, ...SEVEN_GATE_OPEN_FLAGS } },
-      });
+      await route.fallback();
     }
   );
+}
+
+/** Fetch the real answer and rewrite it to hold the gate open. */
+async function holdFlagsOpen(route: Route): Promise<void> {
+  let response: Awaited<ReturnType<Route['fetch']>>;
+  try {
+    response = await route.fetch();
+  } catch {
+    // The upstream is unreachable: fail the read, so the page keeps the cached
+    // answer the init script seeded (gate open).
+    await route.abort();
+    return;
+  }
+  const body = await readFlagsBody(response);
+  if (!body) {
+    // Not the flags JSON (an error page): pass it through untouched.
+    await route.fulfill({ response });
+    return;
+  }
+  await route.fulfill({
+    response,
+    json: { ...body, flags: { ...body.flags, ...SEVEN_GATE_OPEN_FLAGS } },
+  });
+}
+
+/** True for an absolute `…/api/flags` URL (the `X-Target-URL` of a proxied read). */
+function isFlagsUrl(value: string | null): boolean {
+  if (!value) return false;
+  try {
+    return new URL(value).pathname === '/api/flags';
+  } catch {
+    return false;
+  }
 }
 
 /** The `/api/flags` body (`{ float, flags }`), or null when it is not one. */
