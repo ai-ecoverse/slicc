@@ -71,7 +71,7 @@
     "shiki": "4.6.0",
     "sql.js": "1.17.0",
     "tst": "9.4.0",
-    "unpdf": "1.8.1"
+    "unpdf": "1.9.1"
   },
   "devDependencies": {
     "@biomejs/js-api": "6.1.0",
