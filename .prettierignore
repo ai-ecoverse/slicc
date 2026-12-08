@@ -25,3 +25,5 @@ packages/swift-launcher/build/
 
 # HTML files with embedded content that shouldn't be reformatted
 **/*.html
+# The archive README is kept byte for byte as approved; its tables are not reflowed.
+README.md
