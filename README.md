@@ -49,8 +49,8 @@ All read-only:
 | Repository | What it was | Now |
 |---|---|---|
 | **slicc** (this one) | SLICC 6 | the SLICC 7 repos above |
-| [slicc-node](https://github.com/ai-ecoverse/slicc-node) | SLICC 6's Node CLI, split out of this repo | [slicc-cli](https://github.com/ai-ecoverse/slicc-cli) |
-| [slicc-swift](https://github.com/ai-ecoverse/slicc-swift) | SLICC 6's Swift server, split out of this repo | [slicc-cli](https://github.com/ai-ecoverse/slicc-cli) |
+| [slicc-node](https://github.com/ai-ecoverse/slicc-node) | SLICC 7's early local network proxy, for Node, split out of SLICC 6's server | [slicc-cli](https://github.com/ai-ecoverse/slicc-cli) |
+| [slicc-swift](https://github.com/ai-ecoverse/slicc-swift) | the same proxy in Swift, for macOS and iOS | [slicc-cli](https://github.com/ai-ecoverse/slicc-cli) |
 | [fnox](https://github.com/ai-ecoverse/fnox), [fnox-build](https://github.com/ai-ecoverse/fnox-build) | SLICC's patched fnox secret manager and its native builds | `@ai-ecoverse/wasi-fnox`, built in [homescoop](https://github.com/ai-ecoverse/homescoop) |
 
 ## SLICC 6's last release
